@@ -161,7 +161,7 @@ async function generate(){
   }catch(e){UI.err=errCopy(e)}
   UI.busy=false;ctl=null;render();
 }
-function errCopy(e){return({offline:'Could not reach the Opener Desk server. Is it still running?',not_configured:'The server has no valid Gemini API key. Check the .env file (or Render's Environment tab).',rate_limited:'Gemini's free limit was hit. Wait a minute and try again.',cancelled:'Stopped.',unauthorized:'The app token was wrong.',invalid_json:'The reply could not be read. Press Write my comments again.',image_rejected:(e&&e.message)||'One of the screenshots could not be read. Remove it and try again.',too_many_images:'Too many screenshots.',empty:'Add a screenshot or paste the profile text.',upstream:(e&&e.message)||'Gemini returned an error. Try again.'})[e&&e.code]||'Something went wrong. Try again.'}
+function errCopy(e){return({offline:'Could not reach the Opener Desk server. Is it still running?',not_configured:'The server has no valid Gemini API key. Check the .env file (or the Environment tab in Render).',rate_limited:'The free Gemini limit was hit. Wait a minute and try again.',cancelled:'Stopped.',unauthorized:'The app token was wrong.',invalid_json:'The reply could not be read. Press Write my comments again.',image_rejected:(e&&e.message)||'One of the screenshots could not be read. Remove it and try again.',too_many_images:'Too many screenshots.',empty:'Add a screenshot or paste the profile text.',upstream:(e&&e.message)||'Gemini returned an error. Try again.'})[e&&e.code]||'Something went wrong. Try again.'}
 async function tweak(i,j,how){
   const o=UI.res.items[i].options[j];if(!SAMPLE)return;UI.tweaking=i+':'+j;render();
   try{
