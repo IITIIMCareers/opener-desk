@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Opener Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: phone-first single column. Capture strip on top, results as stacked "profile cards", history below. */
+:root{
+  --bg:#f5f4f8; --surface:#ffffff; --ink:#1c1930; --mute:#625f78; --line:#dedce8; --soft:#ecebf4;
+  --accent:#4a35d1; --accent-ink:#ffffff; --best:#0f7a5a; --best-bg:#dff3ec;
+  --good:#12703f; --warn:#8a5600; --bad:#b3261e; --good-bg:#e0f3e8; --warn-bg:#faeed4; --bad-bg:#fae4e2;
+  --f-head:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif; --f-body:'Inter',ui-sans-serif,system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f0e1a; --surface:#1a1830; --ink:#ebe9f7; --mute:#a3a0bd; --line:#2d2a4a; --soft:#232041;
+  --accent:#9b8cff; --accent-ink:#14102e; --best:#5fd6ad; --best-bg:#12332b;
+  --good:#5fd69a; --warn:#f0bb57; --bad:#ff8f86; --good-bg:#12331f; --warn-bg:#392d12; --bad-bg:#3f1f1d; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f0e1a; --surface:#1a1830; --ink:#ebe9f7; --mute:#a3a0bd; --line:#2d2a4a; --soft:#232041;
+  --accent:#9b8cff; --accent-ink:#14102e; --best:#5fd6ad; --best-bg:#12332b;
+  --good:#5fd69a; --warn:#f0bb57; --bad:#ff8f86; --good-bg:#12331f; --warn-bg:#392d12; --bad-bg:#3f1f1d; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 72px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+.wrap{max-width:760px;margin:0 auto}
+h1,h2,h3{font-family:var(--f-head);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:26px}h2{font-size:20px}h3{font-size:15px}p{margin:0}
+.mute{color:var(--mute)}.small{font-size:13px}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-top:14px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+nav{display:flex;gap:2px}
+nav button{background:none;border:0;border-bottom:3px solid transparent;padding:9px 12px;font:600 14px var(--f-body);color:var(--mute);cursor:pointer}
+nav button[aria-selected=true]{color:var(--accent);border-color:var(--accent)}
+:is(nav button,.btn,input,select,textarea,.drop):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{padding-top:18px;display:grid;gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row.sp{justify-content:space-between}
+.btn{font:600 14px var(--f-body);border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:9px 14px;border-radius:9px;cursor:pointer}
+.btn:hover{background:var(--soft)}.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.btn.pri:hover{filter:brightness(1.1)}
+.btn.sm{padding:5px 10px;font-size:13px}.btn.del{color:var(--bad)}.btn:disabled{opacity:.55;cursor:not-allowed}
+label{display:block;font-size:13px;font-weight:600;color:var(--mute);margin-bottom:4px}
+input,select,textarea{width:100%;font:15px var(--f-body);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:9px 11px}
+textarea{min-height:80px;resize:vertical}.f{margin-bottom:12px;min-width:0}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:22px 16px;text-align:center;cursor:pointer;color:var(--mute);background:var(--soft)}
+.drop.over{border-color:var(--accent);color:var(--accent)}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.thumb{position:relative;width:76px;height:110px;border-radius:8px;overflow:hidden;border:1px solid var(--line)}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb button{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;cursor:pointer;line-height:1}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;background:var(--soft);color:var(--mute)}
+.pill.good{background:var(--good-bg);color:var(--good)}.pill.warn{background:var(--warn-bg);color:var(--warn)}.pill.bad{background:var(--bad-bg);color:var(--bad)}.pill.acc{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.best{border-color:var(--best);background:var(--best-bg)}.best h3{color:var(--best)}
+.quote{font-size:17px;line-height:1.4;margin:8px 0}
+.opt{border-top:1px solid var(--line);padding:12px 0}
+.opt:first-of-type{border-top:0}
+.banner{border-radius:10px;padding:12px 14px;background:var(--warn-bg);color:var(--warn);font-size:14px}
+.err{background:var(--bad-bg);color:var(--bad)}
+.empty{padding:26px;text-align:center;color:var(--mute)}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--mute);padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}td.n,th.n{text-align:right}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:8px}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+/* Mobile: 16px inputs (no iOS zoom), 44px touch targets, bottom tab bar, card-style history */
+input,select,textarea{font-size:16px}
+.btn{min-height:44px;padding:10px 16px}.btn.sm{min-height:40px;padding:8px 12px}
+.thumb button{width:30px;height:30px;font-size:18px}
+.hcard{border-top:1px solid var(--line);padding:12px 0}.hcard:first-of-type{border-top:0}
+.hcard .row{margin-top:8px}
+.opt .row{gap:8px}.tw-sel{min-height:40px}
+header.top .brand .small{display:none}
+.logo{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--accent),#c05cff);color:#fff;font-size:16px;margin-right:2px}
+.card{box-shadow:0 1px 2px rgba(20,16,50,.05)}
+.btn.pri{background:linear-gradient(135deg,var(--accent),#7a5cff)}
+.btn.big{width:100%;min-height:52px;font-size:16px;border-radius:12px}
+.steps{display:grid;gap:8px;margin:12px 0 0;padding:0;list-style:none}
+.steps li{display:flex;gap:10px;align-items:flex-start}
+.steps b{flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-size:13px}
+.hero{background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 14%,var(--surface)),var(--surface))}
+.t-witty{background:#fde8c8;color:#7a4a00}.t-curious{background:#d9ecfb;color:#0c4a7a}.t-warm{background:#fbdde6;color:#8a1f45}.t-teasing{background:#ead9fb;color:#5a1f8a}.t-direct{background:#dcf1e3;color:#12603a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) :is(.t-witty,.t-curious,.t-warm,.t-teasing,.t-direct){background:var(--soft);color:var(--ink)}}
+.card.item{border-left:4px solid var(--accent)}.card.item.photo{border-left-color:#c05cff}
+.res{animation:rise .35s ease both}@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+@media (prefers-reduced-motion:reduce){.res{animation:none}}
+.opt.done .btn.pri{background:var(--good);border-color:var(--good);color:#fff}
+.fitbar{height:6px;border-radius:9px;background:var(--soft);margin-top:10px;overflow:hidden}.fitbar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#c05cff)}
+.compact{display:flex;gap:10px;align-items:center;justify-content:space-between}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;min-height:52px;border-bottom:0;border-top:3px solid transparent}
+nav button[aria-selected=true]{border-top-color:var(--accent)}
+header.top{border-bottom:0;padding-bottom:6px}
+body{padding-bottom:96px}
+@media (min-width:700px){header.top .brand .small{display:inline}}
+</style>
+
+<div class="wrap">
+<header class="top"><div class="brand"><h1><span class="logo" aria-hidden="true">✦</span> Opener Desk</h1><span class="mute small">Specific, in-your-voice comments for every profile you like.</span></div>
+<nav id="tabs" role="tablist" aria-label="Sections"></nav></header>
+<main id="app"></main>
+</div>
+
+<script>
+'use strict';
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9);
+const today=()=>new Date().toLocaleDateString(undefined,{month:'short',day:'numeric'});
+
+/* ---------- storage ---------- */
+const KEY='openerdesk.v1';let storageOK=true;
+const BLANK={v:1,me:{about:'',looking:'',humor:'',samples:'',avoid:'',length:'short',emoji:'no'},log:[]};
+function load(){try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o&&o.v===1)return{...BLANK,...o,me:{...BLANK.me,...o.me}}}catch(e){storageOK=false}return structuredClone(BLANK)}
+let S=load();
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));storageOK=true}catch(e){storageOK=false}};
+
+/* ---------- state ---------- */
+const UI={tab:'new',files:[],text:'',note:'',busy:false,res:null,err:'',tweaking:null,sampleReady:false,collapsed:false};
+let SAMPLE=null,LIM=null,ctl=null;
+const TABS=[['new','✦ New profile'],['history','◷ History'],['me','☺ My voice']];
+
+/* ---------- learning from outcomes ---------- */
+function stats(){
+  const by={};
+  for(const e of S.log){if(e.outcome==='sent')continue;const k=e.tone||'?';const o=(by[k]??={tone:k,n:0,hit:0,prompt:0,photo:0});o.n++;if(e.outcome!=='nomatch')o.hit++;}
+  return Object.values(by).sort((a,b)=>b.n-a.n);
+}
+function learned(){
+  const st=stats().filter(s=>s.n>=2);if(!st.length)return 'No history yet.';
+  return st.map(s=>`${s.tone}: ${s.hit} of ${s.n} led to a match or reply`).join('; ')+'. Small samples, so use as a mild nudge only.';
+}
+
+/* ---------- server calls ---------- */
+const TOKEN_KEY='openerdesk.token';
+async function api(path,opts={}){
+  const headers={...(opts.headers||{})};
+  const tok=localStorage.getItem(TOKEN_KEY);if(tok)headers['X-App-Token']=tok;
+  let r;
+  try{r=await fetch(path,{...opts,headers})}catch(e){if(e.name==='AbortError')throw{code:'cancelled'};throw{code:'offline'}}
+  let j=null;try{j=await r.json()}catch(e){}
+  if(r.status===401){const t=prompt('Enter your app token');if(t){localStorage.setItem(TOKEN_KEY,t);return api(path,opts)}throw{code:'unauthorized'}}
+  if(!r.ok)throw{code:j?.code||'upstream',message:j?.message};
+  return j;
+}
+const meNow=()=>S.me;
+async function generate(){
+  if(UI.busy||!SAMPLE)return;
+  if(!UI.files.length&&!UI.text.trim()){UI.err='Add at least one screenshot or paste the profile text.';render();return}
+  if(!S.me.about.trim()){UI.err='Add a few true facts about you under My voice first. Without them the comments come out generic.';UI.tab='me';render();return}
+  UI.busy=true;UI.err='';UI.res=null;render();ctl=new AbortController();
+  try{
+    const fd=new FormData();
+    fd.append('me',JSON.stringify(meNow()));fd.append('learned',learned());fd.append('text',UI.text);fd.append('note',UI.note);
+    UI.files.forEach(f=>fd.append('images',f,f.name||'screenshot.png'));
+    const r=await api('/api/openers',{method:'POST',body:fd,signal:ctl.signal});
+    if(!r||!Array.isArray(r.items)||!r.items.length)throw{code:'invalid_json'};
+    UI.res=r;UI.collapsed=true;
+  }catch(e){UI.err=errCopy(e)}
+  UI.busy=false;ctl=null;render();
+}
+function errCopy(e){return({offline:'Could not reach the Opener Desk server. Is it still running?',not_configured:'The server has no valid Gemini API key. Check the .env file (or the Environment tab in Render).',rate_limited:'The free Gemini limit was hit. Wait a minute and try again.',cancelled:'Stopped.',unauthorized:'The app token was wrong.',invalid_json:'The reply could not be read. Press Write my comments again.',image_rejected:(e&&e.message)||'One of the screenshots could not be read. Remove it and try again.',too_many_images:'Too many screenshots.',empty:'Add a screenshot or paste the profile text.',upstream:(e&&e.message)||'Gemini returned an error. Try again.'})[e&&e.code]||'Something went wrong. Try again.'}
+async function tweak(i,j,how){
+  const o=UI.res.items[i].options[j];if(!SAMPLE)return;UI.tweaking=i+':'+j;render();
+  try{
+    const r=await api('/api/tweak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:o.text,how,me:meNow(),learned:learned()})});
+    o.text=r.text;
+  }catch(e){UI.err=errCopy(e)}
+  UI.tweaking=null;render();
+}
+
+/* ---------- render ---------- */
+function renderTabs(){$('#tabs').innerHTML=TABS.map(([k,l])=>`<button role="tab" aria-selected="${UI.tab===k}" data-tab="${k}">${l}${k==='history'&&S.log.some(e=>e.outcome==='sent')?' •':''}</button>`).join('')}
+function render(){
+  renderTabs();
+  const b=!storageOK?'<div class="banner">Your browser is not keeping data between visits, so history and settings may be lost.</div>':'';
+  $('#app').innerHTML=b+({new:vNew,history:vHistory,me:vMe}[UI.tab])();
+}
+function vNew(){
+  if(!UI.sampleReady)return `<div class="card"><p class="mute"><span class="spin"></span>Connecting…</p></div>`;
+  if(!SAMPLE)return `<div class="card"><h2>Server not reachable</h2><p class="mute" style="margin-top:6px">This page needs the Opener Desk server to write comments. Start it with <code>uvicorn app:app</code> and reload.</p></div>`;
+  const cap=LIM?.images?LIM.images.maxCount:0;
+  const onboard=!S.me.about.trim()?`<div class="card hero"><h2>Quick setup</h2><ol class="steps"><li><b>1</b><span><a href="#" data-tab="me" style="color:var(--accent);font-weight:600">Tell it about you</a>: a few true facts and your humour, once.</span></li><li><b>2</b><span>Screenshot a profile you like.</span></li><li><b>3</b><span>Get specific comments for each prompt and photo. Copy, send, then log the outcome.</span></li></ol></div>`:'';
+  if(UI.collapsed&&UI.res&&!UI.busy)return vResult(UI.res,true);
+  const capture=onboard+`<div class="card"><h2>Who did you just see?</h2><p class="mute small" style="margin:2px 0 12px">Screenshot their profile (every screen, photos and prompts), then drop the shots here. Nothing is saved: screenshots go to the AI model only when you press Write my comments.</p>
+  ${cap?`<div class="drop" id="drop" tabindex="0" role="button" data-act="pick">Tap to choose screenshots, drop them here, or paste (up to ${cap})</div><input id="file" type="file" accept="${esc(LIM.images.mediaTypes.join(','))}" multiple hidden>`:'<p class="mute small">Screenshots are not supported in this view, so paste the profile text below.</p>'}
+  <div class="thumbs">${UI.files.map((f,i)=>`<div class="thumb"><img src="${f._url}" alt="Screenshot ${i+1}"><button data-act="rmfile" data-i="${i}" aria-label="Remove screenshot ${i+1}">×</button></div>`).join('')}</div>
+  <div class="f" style="margin-top:12px"><label for="txt">Or paste their prompts and answers</label><textarea id="txt" rows="3" placeholder="Two truths and a lie: …">${esc(UI.text)}</textarea></div>
+  <div class="f"><label for="note">Anything that caught your eye? (optional)</label><input id="note" value="${esc(UI.note)}" placeholder="the sourdough photo, her answer about night markets"></div>
+  <div class="row"><button class="btn pri big" data-act="gen" ${UI.busy?'disabled':''}>${UI.busy?'<span class="spin"></span>Reading the profile…':'Write my comments'}</button>${UI.busy?'<button class="btn del" data-act="stop">Stop</button>':''}${UI.files.length||UI.text?'<button class="btn" data-act="clear">Clear</button>':''}</div>
+  ${UI.err?`<p class="banner err" style="margin-top:12px" role="alert">${esc(UI.err)}</p>`:''}</div>`;
+  return capture+(UI.res?vResult(UI.res):'');
+}
+function vResult(r,top){
+  const bi=r.best&&r.items[r.best.item]?.options[r.best.option]?r.best:null;
+  const fit=r.fit?.score;const fitCls=fit>=7?'good':fit>=4?'warn':'bad';
+  let out=(top?`<div class="card compact"><span class="mute small">${UI.files.length?UI.files.length+' screenshot'+(UI.files.length>1?'s':''):'Pasted text'} analysed</span><div class="row"><button class="btn sm" data-act="reopen">Edit</button><button class="btn sm pri" data-act="clear">Next profile</button></div></div>`:'')+`<div class="card hero res"><div class="row sp"><h2>${esc(r.first_name||'This profile')}</h2><div class="row">${fit!=null?`<span class="pill ${fitCls}">Fit ${esc(fit)}/10</span>`:''}${r.worth_liking===false?'<span class="pill bad">Probably skip</span>':'<span class="pill good">Worth a like</span>'}</div></div>
+  <p style="margin-top:6px">${esc(r.summary||'')}</p>${r.fit?.reasons?.length?`<ul class="small mute" style="margin:8px 0 0;padding-left:18px">${r.fit.reasons.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}${fit!=null?`<div class="fitbar" aria-hidden="true"><i style="width:${Math.max(0,Math.min(10,fit))*10}%"></i></div>`:''}</div>`;
+  if(bi){const it=r.items[bi.item],o=it.options[bi.option];
+    out+=`<div class="card best res"><h3>Best bet · reply to: ${esc(it.target)}</h3><p class="quote">${esc(o.text)}</p><p class="small">${esc(bi.why||'')}</p><div class="row" style="margin-top:10px"><button class="btn pri" data-act="copy" data-i="${bi.item}" data-j="${bi.option}">Copy</button><button class="btn" data-act="sent" data-i="${bi.item}" data-j="${bi.option}">I sent this</button></div></div>`}
+  r.items.forEach((it,i)=>{
+    out+=`<div class="card item res ${it.kind==='photo'?'photo':''}"><div class="row"><span class="pill acc">${esc(it.kind||'item')}</span><h3>${esc(it.target)}</h3></div><p class="small mute" style="margin-top:4px">What to react to: ${esc(it.hook||'')}</p>
+    ${it.options.map((o,j)=>`<div class="opt"><span class="pill t-${esc(o.tone)}">${esc(o.tone)}</span><p class="quote">${esc(o.text)}</p><div class="row"><button class="btn sm pri" data-act="copy" data-i="${i}" data-j="${j}">Copy</button><button class="btn sm" data-act="sent" data-i="${i}" data-j="${j}">I sent this</button>
+    <select class="tw-sel" data-i="${i}" data-j="${j}" aria-label="Tweak this comment" style="width:auto"><option value="">${UI.tweaking===i+':'+j?'Rewriting…':'Tweak…'}</option><option value="shorter and punchier">Shorter</option><option value="funnier, with a light tease">Funnier</option><option value="warmer and more sincere">Warmer</option><option value="more direct, ending with a clear question">More direct</option><option value="more like the messages I wrote in my voice samples">More like me</option></select></div></div>`).join('')}</div>`;
+  });
+  return out;
+}
+function vHistory(){
+  const st=stats();
+  const pend=S.log.filter(e=>e.outcome==='sent');
+  const rows=S.log.map(e=>`<div class="hcard"><div class="row sp"><strong>${esc(e.name||'?')}</strong><span class="small mute">${esc(e.date)} · ${esc(e.kind)} · ${esc(e.tone)}</span></div><p style="margin-top:4px">${esc(e.text)}</p><div class="row">${e.outcome==='sent'?`<button class="btn sm" data-act="out" data-id="${e.id}" data-o="matched">Matched</button><button class="btn sm" data-act="out" data-id="${e.id}" data-o="replied">Chatting</button><button class="btn sm" data-act="out" data-id="${e.id}" data-o="nomatch">No match</button>`:`<span class="pill ${e.outcome==='nomatch'?'bad':'good'}">${e.outcome==='nomatch'?'No match':e.outcome==='replied'?'Chatting':'Matched'}</span><button class="btn sm" data-act="out" data-id="${e.id}" data-o="sent">Undo</button>`}<button class="btn sm del" data-act="delent" data-id="${e.id}" aria-label="Delete">Delete</button></div></div>`).join('');
+  return `<div class="card"><h2>What is working</h2><p class="mute small" style="margin:2px 0 10px">Mark how each comment went. After a few results the tool learns which tones land with the people you like and leans on them.</p>
+  ${st.length?`<div class="tw"><table><thead><tr><th>Tone</th><th class="n">Results</th><th class="n">Matched or chatting</th></tr></thead><tbody>${st.map(s=>`<tr><td>${esc(s.tone)}</td><td class="n">${s.n}</td><td class="n">${Math.round(100*s.hit/s.n)}%</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No results yet. Send a comment and mark the outcome.</div>'}</div>
+  <div class="card"><h2>Sent comments${pend.length?` · ${pend.length} waiting for an outcome`:''}</h2>${S.log.length?rows:'<div class="empty">Nothing logged yet</div>'}</div>`;
+}
+function vMe(){
+  const m=S.me;
+  return `<div class="card"><h2>My voice</h2><p class="mute small" style="margin:2px 0 14px">Stored only in this browser. The more true detail you give, the more the comments sound like you and the less generic they get.</p>
+  <div class="f"><label for="me_about">True facts about you (job, hobbies, quirks, things you can talk about)</label><textarea id="me_about" rows="4">${esc(m.about)}</textarea></div>
+  <div class="f"><label for="me_look">What you are looking for</label><input id="me_look" value="${esc(m.looking)}"></div>
+  <div class="f"><label for="me_humor">Your sense of humour</label><input id="me_humor" value="${esc(m.humor)}" placeholder="dry, self-deprecating, puns, deadpan…"></div>
+  <div class="f"><label for="me_samples">Two or three messages you have written that sound like you</label><textarea id="me_samples" rows="3">${esc(m.samples)}</textarea></div>
+  <div class="f"><label for="me_avoid">Never do this</label><input id="me_avoid" value="${esc(m.avoid)}" placeholder="no pickup lines, no puns on names…"></div>
+  <div class="grid"><div class="f"><label for="me_len">Length</label><select id="me_len"><option value="short" ${m.length==='short'?'selected':''}>Short (8–15 words)</option><option value="medium" ${m.length==='medium'?'selected':''}>Medium (15–25 words)</option></select></div>
+  <div class="f"><label for="me_emo">Emoji</label><select id="me_emo"><option value="no" ${m.emoji==='no'?'selected':''}>None</option><option value="rare" ${m.emoji==='rare'?'selected':''}>Occasionally</option><option value="yes" ${m.emoji==='yes'?'selected':''}>Yes</option></select></div></div>
+  <div class="row"><button class="btn pri" data-act="saveme">Save</button><button class="btn" data-act="export">Back up</button></div><p class="mute small" id="me_msg" style="margin-top:8px"></p></div>`;
+}
+
+/* ---------- events ---------- */
+let tt;function toast(m){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','status');t.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(72px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:9px;font-size:14px;z-index:20;max-width:90vw';document.body.append(t)}t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2200)}
+const val=id=>$('#'+id)?.value??'';
+function addFiles(list){
+  const cap=LIM?.images?.maxCount||0;
+  for(const f of list){if(!/^image\//.test(f.type))continue;if(UI.files.length>=cap){toast('Maximum '+cap+' screenshots per profile');break}f._url=URL.createObjectURL(f);UI.files.push(f)}
+  syncInputs();render();
+}
+function syncInputs(){UI.text=$('#txt')?.value??UI.text;UI.note=$('#note')?.value??UI.note}
+async function copyText(t){try{await navigator.clipboard.writeText(t);toast('Copied');return}catch(e){}
+  const ta=document.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;opacity:0';document.body.append(ta);ta.select();try{document.execCommand('copy');toast('Copied')}catch(e){toast('Select the text and copy it manually')}ta.remove()}
+const ACT={
+  pick(){$('#file')?.click()},
+  rmfile(el){const f=UI.files.splice(+el.dataset.i,1)[0];if(f)URL.revokeObjectURL(f._url);syncInputs();render()},
+  gen(){syncInputs();generate()},stop(){ctl&&ctl.abort()},
+  clear(){UI.files.forEach(f=>URL.revokeObjectURL(f._url));UI.files=[];UI.text='';UI.note='';UI.res=null;UI.err='';UI.collapsed=false;render()},
+  reopen(){UI.collapsed=false;render()},
+  copy(el){el.closest('.opt,.best')?.classList.add('done');el.textContent='Copied ✓';copyText(UI.res.items[+el.dataset.i].options[+el.dataset.j].text)},
+  sent(el){const it=UI.res.items[+el.dataset.i],o=it.options[+el.dataset.j];
+    S.log.unshift({id:uid(),date:today(),name:UI.res.first_name||'',kind:it.kind,tone:o.tone,text:o.text,outcome:'sent'});persist();copyText(o.text);toast('Logged and copied. Mark the outcome in History.')},
+  out(el){const e=S.log.find(x=>x.id===el.dataset.id);if(e){e.outcome=el.dataset.o;persist();render()}},
+  delent(el){S.log=S.log.filter(x=>x.id!==el.dataset.id);persist();render()},
+  saveme(){S.me={about:val('me_about'),looking:val('me_look'),humor:val('me_humor'),samples:val('me_samples'),avoid:val('me_avoid'),length:val('me_len'),emoji:val('me_emo')};persist();$('#me_msg').textContent='Saved.';toast('Saved')},
+  export(){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:'application/json'}));a.download='opener-desk-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);$('#me_msg').textContent='Backup saved.'}catch(e){$('#me_msg').textContent='Could not create the backup.'}}
+};
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-tab]');if(t){e.preventDefault();syncInputs();UI.tab=t.dataset.tab;render();window.scrollTo({top:0});return}
+  const a=e.target.closest('[data-act]');if(a&&ACT[a.dataset.act]){e.preventDefault();ACT[a.dataset.act](a)}
+});
+document.addEventListener('change',e=>{
+  if(e.target.id==='file'){addFiles([...e.target.files]);e.target.value=''}
+  else if(e.target.classList.contains('tw-sel')&&e.target.value){tweak(+e.target.dataset.i,+e.target.dataset.j,e.target.value)}
+});
+document.addEventListener('paste',e=>{if(UI.tab!=='new')return;const fs=[...(e.clipboardData?.files||[])].filter(f=>/^image\//.test(f.type));if(fs.length){e.preventDefault();addFiles(fs)}});
+document.addEventListener('dragover',e=>{if(e.target.closest('#drop')){e.preventDefault();$('#drop').classList.add('over')}});
+document.addEventListener('dragleave',e=>{$('#drop')?.classList.remove('over')});
+document.addEventListener('drop',e=>{if(e.target.closest('#drop')){e.preventDefault();$('#drop').classList.remove('over');addFiles([...e.dataTransfer.files])}});
+document.addEventListener('keydown',e=>{if(e.target.id==='drop'&&(e.key==='Enter'||e.key===' ')){e.preventDefault();ACT.pick()}});
+
+/* ---------- boot ---------- */
+render();
+(async()=>{
+  try{
+    const c=await api('/api/config');
+    SAMPLE={};
+    LIM=c.images;
+  }catch(e){SAMPLE=null;LIM=null}
+  UI.sampleReady=true;if(UI.tab==='new')render();
+})();
+</script>
