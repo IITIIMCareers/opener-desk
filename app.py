@@ -1,4 +1,4 @@
-"""RateCard backend: onboarding, Instagram sign-in callback, creator dashboard, admin list."""
+"""Cadre backend: onboarding, Instagram sign-in callback, creator dashboard, admin list."""
 import hmac
 import json
 import logging
@@ -19,7 +19,7 @@ import instagram as ig
 import scoring
 import settings
 
-log = logging.getLogger("ratecard")
+log = logging.getLogger("cadre")
 BASE = Path(__file__).parent
 app = FastAPI(title=settings.APP_NAME, docs_url=None, redoc_url=None)
 _hits: dict[str, deque] = defaultdict(deque)

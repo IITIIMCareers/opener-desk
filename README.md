@@ -1,4 +1,4 @@
-# RateCard
+# Cadre
 
 Instagram creators sign up in under a minute, see what their profile is worth to brands, and join your
 roster. You pitch them to brands and pay them yourselves.
@@ -43,7 +43,7 @@ Instagram settings, and the type-in-your-numbers option is the fallback.
 
 ## How the profile value works
 
-Two outputs: **profile strength** (0 to 100, how well the account performs for its size) and
+Two outputs: the **V Score** (V for viral; 0 to 100, how well an account's content travels for its size) and
 **fair rates in rupees**. All of it is in `scoring.py`, and every constant is in `CONFIG`.
 
 | Signal | Weight | Measured as |
@@ -57,7 +57,7 @@ Two outputs: **profile strength** (0 to 100, how well the account performs for i
 
 Medians are used so one viral post can't inflate the number. Reel rate:
 
-`expected views / 1000 x ₹400 x category multiplier x quality (0.6 to 1.4, from strength)`
+`expected views / 1000 x ₹400 x category multiplier x quality (0.6 to 1.4, from the V Score)`
 
 Views above 3x followers aren't paid for. Typed-in numbers get a 20% haircut. Post, story set, bundle
 and UGC rates are derived from the reel rate; UGC is priced on quality, not audience. The range shown is

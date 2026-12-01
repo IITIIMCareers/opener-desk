@@ -44,7 +44,7 @@ const COLS = [
   ['handle', 'Creator', r => `<a href="https://instagram.com/${encodeURIComponent(r.handle)}" target="_blank" rel="noopener noreferrer">@${esc(r.handle)}</a>${r.claimed_handle && r.claimed_handle !== r.handle ? `<br><span class="small mute">entered @${esc(r.claimed_handle)}</span>` : ''}`],
   ['category_label', 'Category', r => esc(r.category_label)],
   ['followers', 'Followers', r => r.followers.toLocaleString('en-IN'), 'n'],
-  ['score', 'Strength', r => r.score, 'n'],
+  ['score', 'V Score', r => r.score, 'n'],
   ['tier', 'Tier', r => esc(r.tier)],
   ['reel', 'Reel rate', r => `${inr(r.rates.reel.low)} to ${inr(r.rates.reel.high)}`, 'n', r => r.rates.reel.mid],
   ['ugc', 'UGC', r => inr(r.rates.ugc.mid), 'n', r => r.rates.ugc.mid],
@@ -95,7 +95,7 @@ function draw() {
 
 function csv() {
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const head = ['handle', 'category', 'followers', 'strength', 'tier', 'reel_low', 'reel_high', 'ugc_mid', 'verified', 'source', 'flags', 'contact', 'ref', 'joined'];
+  const head = ['handle', 'category', 'followers', 'v_score', 'tier', 'reel_low', 'reel_high', 'ugc_mid', 'verified', 'source', 'flags', 'contact', 'ref', 'joined'];
   const lines = view().map(r => [r.handle, r.category_label, r.followers, r.score, r.tier, r.rates.reel.low, r.rates.reel.high, r.rates.ugc.mid, r.verified, r.source, r.flags.join('|'), r.contact, r.ref, r.created_at].map(q).join(','));
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([[head.join(','), ...lines].join('\n')], { type: 'text/csv' }));

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>RateCard: what your Instagram is worth to brands</title>
+<title>Cadre: what your Instagram is worth to brands</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Unbounded:wght@600;700;800&display=swap">
@@ -13,7 +13,7 @@
 </head>
 <body>
 <div class="shell">
-  <header class="bar"><a class="logo" id="logo" href="/">RateCard</a></header>
+  <header class="bar"><a class="logo" id="logo" href="/">Cadre</a></header>
   <main id="app" aria-live="polite"><p class="mute"><span class="spin"></span></p></main>
   <footer>
     <p>Estimates are not offers. Final rates depend on the brand, the brief, usage rights and exclusivity.
@@ -67,7 +67,7 @@ function showJoin() {
   const raw = ['ig', 'u', 'link', 'handle', 'url', 'instagram'].map(k => params.get(k)).find(Boolean) || '';
   const pre = parseHandle(raw);
   const cat = params.get('cat');
-  const last = localStorage.getItem('ratecard.last');
+  const last = localStorage.getItem('cadre.last');
   const live = CFG.live;
   $('#app').innerHTML = `
   <div class="split">
@@ -187,7 +187,7 @@ async function showDashboard(id, key) {
   let d;
   try { d = await api(`/api/creators/${encodeURIComponent(id)}?k=${encodeURIComponent(key || '')}`); }
   catch (e) { $('#app').innerHTML = `<div class="dash"><p class="note err" role="alert">${esc(e.message)}</p><p><a class="btn" href="/">Start again</a></p></div>`; return; }
-  localStorage.setItem('ratecard.last', location.pathname + location.search);
+  localStorage.setItem('cadre.last', location.pathname + location.search);
   const r = d.result, R = r.rates, head = R.reel;
   const flagText = r.flags.filter(f => ['self_reported', 'views_estimated', 'few_posts', 'sample_data'].includes(f.code));
   const trust = d.source === 'instagram' ? '<span class="badge ok">Verified from Instagram</span>'
@@ -203,9 +203,9 @@ async function showDashboard(id, key) {
       <p class="kicker">Your estimated fair rate for one reel</p>
       <p class="big" aria-label="${inr(head.low)} to ${inr(head.high)}"><span data-count="${head.low}">${inr(head.low)}</span><small>to</small><br><span data-count="${head.high}">${inr(head.high)}</span></p>
       <div class="perf"></div>
-      <div class="stub"><span>Profile strength ${r.score}/100</span><span>${esc(r.tier)} creator</span><span>${Number(r.followers).toLocaleString('en-IN')} followers</span></div>
+      <div class="stub"><span>V Score ${r.score}/100</span><span>${esc(r.tier)} creator</span><span>${Number(r.followers).toLocaleString('en-IN')} followers</span></div>
     </section>
-    <p class="small mute" style="margin-top:-8px">${basis}.</p>
+    <p class="small mute" style="margin-top:-8px">${basis}. Your V Score (0 to 100) shows how well your content travels compared with your follower count: views, reach, engagement and consistency.</p>
     ${flagText.map(f => `<p class="note warn">${esc(f.text)}${f.code === 'self_reported' && d.live ? ` <a href="/join?ig=${encodeURIComponent(d.handle)}&cat=${encodeURIComponent(d.category)}">Connect Instagram</a>` : ''}</p>`).join('')}
 
     <section class="card"><h2>Rate card</h2>
@@ -243,7 +243,7 @@ async function showDashboard(id, key) {
     if (!confirm('Delete your rate card and all data we hold about you? This cannot be undone.')) return;
     try {
       await api(`/api/creators/${encodeURIComponent(id)}?k=${encodeURIComponent(key)}`, { method: 'DELETE' });
-      localStorage.removeItem('ratecard.last');
+      localStorage.removeItem('cadre.last');
       $('#app').innerHTML = `<div class="dash"><p class="note ok">Your data has been deleted.</p><p><a class="btn" href="/">Back to start</a></p></div>`;
     } catch (e) { alert(e.message); }
   });

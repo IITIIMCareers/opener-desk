@@ -2,20 +2,20 @@
 # On the free plan the file is wiped on every deploy and restart. Fine for a demo, not for real creators.
 services:
   - type: web
-    name: ratecard
+    name: cadre
     runtime: python
     plan: starter
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
     disk:
-      name: ratecard-data
+      name: cadre-data
       mountPath: /var/data
       sizeGB: 1
     envVars:
       - key: DATABASE_PATH
-        value: /var/data/ratecard.db
+        value: /var/data/cadre.db
       - key: BASE_URL
-        sync: false        # e.g. https://ratecard.onrender.com (or your own domain)
+        sync: false        # e.g. https://cadre.onrender.com (or your own domain)
       - key: IG_APP_ID
         sync: false
       - key: IG_APP_SECRET

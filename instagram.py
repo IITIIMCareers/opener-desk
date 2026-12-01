@@ -18,7 +18,7 @@ import settings
 from scoring import Post
 
 logging.getLogger("httpx").setLevel(logging.WARNING)  # request URLs contain access tokens
-log = logging.getLogger("ratecard.instagram")
+log = logging.getLogger("cadre.instagram")
 
 GRAPH = f"https://graph.instagram.com/{settings.IG_API_VERSION}"
 SCOPES = "instagram_business_basic,instagram_business_manage_insights"

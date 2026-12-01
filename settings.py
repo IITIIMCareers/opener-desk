@@ -10,7 +10,7 @@ def _flag(name: str) -> bool:
     return os.getenv(name, "").strip().lower() in ("1", "true", "yes", "on")
 
 
-APP_NAME = os.getenv("APP_NAME") or "RateCard"
+APP_NAME = os.getenv("APP_NAME") or "Cadre"
 BASE_URL = (os.getenv("BASE_URL") or "http://localhost:8000").rstrip("/")
 
 # Instagram API with Instagram Login (Meta app dashboard > Instagram > API setup with Instagram login)
@@ -27,4 +27,4 @@ IG_DISCOVERY_TOKEN = os.getenv("IG_DISCOVERY_TOKEN", "")
 
 ADMIN_KEY = os.getenv("ADMIN_KEY", "")
 DEMO_MODE = _flag("DEMO_MODE")
-DATABASE_PATH = os.getenv("DATABASE_PATH") or "data/ratecard.db"
+DATABASE_PATH = os.getenv("DATABASE_PATH") or "data/cadre.db"
