@@ -1,44 +1,100 @@
-# Opener Desk (free, runs on Gemini)
+# RateCard
 
-Upload screenshots of a Hinge profile and get opener drafts written in your voice.
-You review, edit and send each message yourself in the Hinge app. This project never
-connects to, scrapes or automates Hinge.
+Instagram creators sign up in under a minute, see what their profile is worth to brands, and join your
+roster. You pitch them to brands and pay them yourselves.
 
-Cost: GitHub free + Render free + Gemini free tier = Rs 0 (see "Good to know").
+**The flow.** A creator arrives from a link (`/join?ig=theirhandle`) with the handle already filled in.
+They confirm it, pick a category, leave a WhatsApp number or email, and tick consent. They then approve
+read-only access on Instagram. We read their real views, reach and engagement and show a rate card.
 
-## A. Get your free Gemini key (2 minutes)
-1. Open https://aistudio.google.com/apikey and sign in with Google.
-2. Click "Create API key" and copy it. Keep it private.
+## Try it in two minutes (no Instagram setup)
 
-## B. Upload to GitHub (no commands needed)
-1. On github.com click + > New repository. Name it `opener-desk`. Create it.
-2. Click "uploading an existing file".
-3. Open the unzipped folder, select EVERYTHING inside it (app.py, static, render.yaml ...)
-   and drag it into the GitHub page. Wait for the upload to finish.
-4. Click "Commit changes".
-Check that `render.yaml` and `app.py` appear at the top level of the repo (not inside another folder).
+```
+./run_mac_linux.sh        # Windows: run_windows.bat
+```
 
-## C. Deploy on Render (free)
-1. Sign up at https://render.com using "Sign in with GitHub".
-2. New + > Blueprint > pick your `opener-desk` repo > Apply.
-3. When asked for GEMINI_API_KEY, paste your key. (APP_TOKEN is created automatically.)
-4. Wait for the deploy to finish, then open the `.onrender.com` link at the top.
-5. Get your password: Render > opener-desk > Environment > APP_TOKEN > copy it.
-6. On the page, go to "My voice", fill it in, then add a profile and press "Write my comments".
-   The first time, it asks for the token. Paste it.
-7. Phone: open the link > Share/Menu > Add to Home Screen.
+The first run creates `.env` with `DEMO_MODE=1`. Run it again, open http://localhost:8000 and press
+"Try it with sample data". To see the creator list, set `ADMIN_KEY` in `.env` and open `/admin`.
+Tests: `pip install pytest && pytest`.
 
-To update later: edit a file on GitHub (or upload again). Render redeploys by itself.
+## Go live with real Instagram data
 
-## Run on your own computer instead (optional)
-Install Python 3.10+. Windows: double-click run_windows.bat. Mac/Linux: ./run_mac_linux.sh.
-First run creates `.env` for you: paste your key after GEMINI_API_KEY=, save, run again.
+This uses Instagram's official API (Instagram API with Instagram Login). It does not scrape.
 
-## Good to know
-- Gemini free-tier content may be used by Google to improve its products. Screenshots show other
-  people's photos and details; pasting profile text instead sends less.
-- Free-tier limits are low and can change. "Limit reached" = wait a minute, or try later.
-- Render free sleeps after ~15 minutes idle; the first request after that takes 30-60 seconds.
-- "My voice" and History are saved per browser (use Back up to keep a copy).
-- "Model not found": in Render > Environment add GEMINI_MODEL with a current Flash model name from AI Studio.
-- Never put your real key in a file on GitHub. Only paste it into Render's Environment settings.
+1. Create an app at developers.facebook.com, add the **Instagram** product and open
+   *API setup with Instagram login*.
+2. Under *Business login settings*, add the redirect URI `BASE_URL/auth/instagram/callback`
+   (https, exact match). Copy the **Instagram App ID** and **Instagram app secret** into
+   `IG_APP_ID` and `IG_APP_SECRET`.
+3. Add your own account as an Instagram tester, connect it, and run the whole flow once.
+4. **Before real creators can connect you need App Review.** Until then only people with a role on the
+   app can sign in. Request advanced access for `instagram_business_basic` and
+   `instagram_business_manage_insights`. Meta will ask for a privacy policy URL (`/privacy`; fill in the
+   placeholders first), data deletion instructions (`/privacy#delete`) and usually business
+   verification. Plan for this to take days or weeks.
+5. Set `DEMO_MODE=0` and deploy (below).
+
+Creators need a **Creator or Business** account. Personal accounts can't be read. Switching is free in
+Instagram settings, and the type-in-your-numbers option is the fallback.
+
+> The live path is tested against a mocked Instagram that follows Meta's documented response shapes
+> (token exchange, profile, media, per-post insights, a failing metric set). It has not been run
+> against the real API, so the first test with your own account is the real check.
+
+## How the profile value works
+
+Two outputs: **profile strength** (0 to 100, how well the account performs for its size) and
+**fair rates in rupees**. All of it is in `scoring.py`, and every constant is in `CONFIG`.
+
+| Signal | Weight | Measured as |
+|---|---|---|
+| Views | 30% | median reel views / followers |
+| Engagement | 20% | likes, comments, saves, shares / reach |
+| Audience size | 15% | followers, log scale |
+| Reach | 15% | median post reach / followers |
+| Consistency | 12% | posts per week, and how steady views are |
+| Recent activity | 8% | days since last post |
+
+Medians are used so one viral post can't inflate the number. Reel rate:
+
+`expected views / 1000 x ₹400 x category multiplier x quality (0.6 to 1.4, from strength)`
+
+Views above 3x followers aren't paid for. Typed-in numbers get a 20% haircut. Post, story set, bundle
+and UGC rates are derived from the reel rate; UGC is priced on quality, not audience. The range shown is
+roughly -20% to +30% around the midpoint.
+
+**The ₹400 CPM, the category multipliers and the deliverable ratios are starting assumptions, not market
+data.** Calibrate them against your first 10 to 20 real deals before telling creators these are fair
+rates. The UI says "estimated" for that reason.
+
+## Prefilled links
+
+- `/join?ig=maya.makes` or `/join?ig=https://instagram.com/maya.makes?igsh=...`
+  (also accepted: `u`, `link`, `handle`, `url`). `&cat=beauty` preselects the category and
+  `&ref=batch1` tags where the creator came from.
+- Build these in `/admin` ("Outreach link"). Instagram doesn't tell a website who tapped a link, so the
+  handle has to be in the link you send, or the creator pastes it. Instagram's own sign-in is the proof
+  of identity: we always save the username Instagram returns and flag it if it differs from what was typed.
+- Short share links (`instagram.com/s/...`) can't be read; the creator is asked for the profile link instead.
+
+## Deploy
+
+`render.yaml` deploys to Render on a paid plan with a persistent disk, because records live in a SQLite
+file. **On Render's free plan that file is wiped on every deploy and restart.** Move to Postgres once you
+outgrow one server (`db.py` is the only file to change).
+
+## Privacy and data
+
+- Instagram access tokens are used once during sign-in and are never stored or logged. Re-syncing a
+  creator means asking them to connect again. Add encrypted token storage and refresh only when you want
+  automatic monthly updates.
+- A creator's rate card sits behind a long random link; only its hash is stored. Responses send
+  `Referrer-Policy: no-referrer` so the link isn't leaked to other sites.
+- Creators can delete their record from the dashboard. Contact details are visible only with `ADMIN_KEY`.
+- You're collecting personal data in India: have the privacy text reviewed (DPDP Act) and set a retention period.
+
+## Not built yet
+
+Brand-side listing and matching, deal and contract tracking, payouts (and the TDS/GST handling that goes
+with them), scheduled re-scoring, audience demographics, and deeper fake-follower detection. The admin
+flags (`low_engagement`, `views_above_followers`, `inactive`, ...) are heuristics, not proof.

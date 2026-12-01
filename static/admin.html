@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>Creators · admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Unbounded:wght@600;700&display=swap">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect y=%279%27 width=%2732%27 height=%2714%27 rx=%273%27 fill=%27%23FFB400%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="shell wide">
+  <header class="bar"><a class="logo" href="/admin">Creators</a><span class="mute small" id="count"></span></header>
+  <main id="app"></main>
+</div>
+<script>
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const inr = n => '₹' + Math.round(n).toLocaleString('en-IN');
+let rows = [], sort = { k: 'score', dir: -1 };
+
+function login(msg) {
+  $('#app').innerHTML = `<form class="card stack" id="f" style="max-width:420px">
+    <h2>Admin key</h2>${msg ? `<p class="note err" role="alert">${esc(msg)}</p>` : ''}
+    <div><label for="k">Key</label><input id="k" type="password" autocomplete="current-password"></div>
+    <button class="btn pri">Open</button></form>`;
+  $('#f').addEventListener('submit', e => { e.preventDefault(); sessionStorage.setItem('adminKey', $('#k').value); load(); });
+}
+
+async function load() {
+  const key = sessionStorage.getItem('adminKey'); if (!key) return login();
+  const r = await fetch('/api/admin/creators', { headers: { 'X-Admin-Key': key } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { sessionStorage.removeItem('adminKey'); return login(j.message || 'Could not open admin.'); }
+  rows = j.creators; draw();
+}
+
+const COLS = [
+  ['handle', 'Creator', r => `<a href="https://instagram.com/${encodeURIComponent(r.handle)}" target="_blank" rel="noopener noreferrer">@${esc(r.handle)}</a>${r.claimed_handle && r.claimed_handle !== r.handle ? `<br><span class="small mute">entered @${esc(r.claimed_handle)}</span>` : ''}`],
+  ['category_label', 'Category', r => esc(r.category_label)],
+  ['followers', 'Followers', r => r.followers.toLocaleString('en-IN'), 'n'],
+  ['score', 'Strength', r => r.score, 'n'],
+  ['tier', 'Tier', r => esc(r.tier)],
+  ['reel', 'Reel rate', r => `${inr(r.rates.reel.low)} to ${inr(r.rates.reel.high)}`, 'n', r => r.rates.reel.mid],
+  ['ugc', 'UGC', r => inr(r.rates.ugc.mid), 'n', r => r.rates.ugc.mid],
+  ['source', 'Data', r => r.verified ? '<span class="badge ok">Verified</span>' : `<span class="badge warn">${r.source === 'sample' ? 'Sample' : 'Self-reported'}</span>`],
+  ['flags', 'Flags', r => r.flags.filter(f => !['self_reported', 'sample_data'].includes(f)).map(esc).join(', ') || '<span class="mute">none</span>', '', r => r.flags.length],
+  ['contact', 'Contact', r => /^\+\d/.test(r.contact) ? `<a href="https://wa.me/${r.contact.slice(1)}" target="_blank" rel="noopener noreferrer">${esc(r.contact)}</a>` : `<a href="mailto:${esc(r.contact)}">${esc(r.contact)}</a>`],
+  ['ref', 'Source', r => esc(r.ref) || '<span class="mute">direct</span>'],
+  ['created_at', 'Joined', r => esc(r.created_at.slice(0, 10))],
+];
+
+function view() {
+  const q = ($('#q')?.value || '').toLowerCase(), cat = $('#cat')?.value || '', ver = $('#ver')?.checked;
+  let out = rows.filter(r => (!q || r.handle.includes(q) || r.contact.toLowerCase().includes(q)) && (!cat || r.category === cat) && (!ver || r.verified));
+  const col = COLS.find(c => c[0] === sort.k), val = col?.[4] || (r => r[sort.k]);
+  return out.sort((a, b) => { const x = val(a), y = val(b); return (x > y ? 1 : x < y ? -1 : 0) * sort.dir; });
+}
+
+function draw() {
+  const cats = [...new Map(rows.map(r => [r.category, r.category_label]))];
+  if (!$('#tools')) {
+    $('#app').innerHTML = `<div class="stack">
+      <div class="card stack" id="tools">
+        <div class="row">
+          <div style="flex:1;min-width:200px"><label for="q">Search handle or contact</label><input id="q"></div>
+          <div style="min-width:200px"><label for="cat">Category</label><select id="cat"><option value="">All</option>${cats.map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join('')}</select></div>
+          <label class="check" style="margin-top:22px"><input type="checkbox" id="ver"> <span>Verified only</span></label>
+          <button class="btn" id="csv" style="margin-top:22px">Export CSV</button>
+        </div>
+        <div class="row" style="align-items:flex-end">
+          <div style="flex:1;min-width:220px"><label for="lh">Outreach link for a creator (prefills their handle)</label><input id="lh" placeholder="@handle or profile link"></div>
+          <div style="width:160px"><label for="lr">Campaign tag</label><input id="lr" placeholder="optional"></div>
+          <button class="btn" id="lc">Copy link</button>
+        </div>
+        <p class="small mute" id="lmsg" role="status"></p>
+      </div>
+      <div class="tw"><table><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table></div></div>`;
+    ['q', 'cat', 'ver'].forEach(i => $('#' + i).addEventListener('input', draw));
+    $('#csv').addEventListener('click', csv); $('#lc').addEventListener('click', link);
+  }
+  $('#head').innerHTML = COLS.map(c => `<th class="${c[3] || ''}" data-k="${c[0]}" tabindex="0" ${sort.k === c[0] ? `aria-sort="${sort.dir > 0 ? 'ascending' : 'descending'}"` : ''}>${c[1]}</th>`).join('');
+  document.querySelectorAll('th').forEach(th => { const go = () => { sort = { k: th.dataset.k, dir: sort.k === th.dataset.k ? -sort.dir : -1 }; draw(); };
+    th.onclick = go; th.onkeydown = e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), go()); });
+  const v = view();
+  $('#body').innerHTML = v.length ? v.map(r => `<tr>${COLS.map(c => `<td class="${c[3] || ''}">${c[2](r)}</td>`).join('')}</tr>`).join('')
+    : `<tr><td colspan="${COLS.length}" class="mute" style="padding:28px;text-align:center">No creators match yet.</td></tr>`;
+  $('#count').textContent = `${v.length} of ${rows.length} creators`;
+}
+
+function csv() {
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const head = ['handle', 'category', 'followers', 'strength', 'tier', 'reel_low', 'reel_high', 'ugc_mid', 'verified', 'source', 'flags', 'contact', 'ref', 'joined'];
+  const lines = view().map(r => [r.handle, r.category_label, r.followers, r.score, r.tier, r.rates.reel.low, r.rates.reel.high, r.rates.ugc.mid, r.verified, r.source, r.flags.join('|'), r.contact, r.ref, r.created_at].map(q).join(','));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([[head.join(','), ...lines].join('\n')], { type: 'text/csv' }));
+  a.download = 'creators.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+async function link() {
+  const raw = $('#lh').value.trim(), msg = $('#lmsg');
+  const h = (raw.match(/instagram\.com\/(?:_u\/)?([A-Za-z0-9._]+)/i) || [, raw.replace(/^@/, '')])[1];
+  if (!/^[A-Za-z0-9._]{1,30}$/.test(h || '')) { msg.textContent = 'Enter a handle or profile link first.'; return; }
+  const u = new URL('/join', location.origin); u.searchParams.set('ig', h.toLowerCase());
+  const ref = $('#lr').value.trim(); if (ref) u.searchParams.set('ref', ref);
+  try { await navigator.clipboard.writeText(u.href); msg.textContent = 'Copied: ' + u.href; } catch (e) { msg.textContent = u.href; }
+}
+
+load();
+</script>
+</body>
+</html>

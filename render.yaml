@@ -1,14 +1,26 @@
+# Creator data lives in a SQLite file, so this needs a persistent disk, which Render only offers on paid plans.
+# On the free plan the file is wiped on every deploy and restart. Fine for a demo, not for real creators.
 services:
   - type: web
-    name: opener-desk
+    name: ratecard
     runtime: python
-    plan: free
+    plan: starter
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    disk:
+      name: ratecard-data
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
-      - key: PYTHON_VERSION
-        value: "3.12"
-      - key: GEMINI_API_KEY
+      - key: DATABASE_PATH
+        value: /var/data/ratecard.db
+      - key: BASE_URL
+        sync: false        # e.g. https://ratecard.onrender.com (or your own domain)
+      - key: IG_APP_ID
         sync: false
-      - key: APP_TOKEN
+      - key: IG_APP_SECRET
+        sync: false
+      - key: ADMIN_KEY
         generateValue: true
+      - key: DEMO_MODE
+        value: "0"
