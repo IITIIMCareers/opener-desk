@@ -19,20 +19,22 @@ Tests: `pip install pytest && pytest`.
 
 ## Go live with real Instagram data
 
-This uses Instagram's official API (Instagram API with Instagram Login). It does not scrape.
+This uses Meta's official Instagram Graph API through Facebook Login for Business ("Unified login", the
+only option for newer Meta apps). It does not scrape.
 
-1. Create an app at developers.facebook.com, add the **Instagram** product and open
-   *API setup with Instagram login*.
-2. Under *Business login settings*, add the redirect URI `BASE_URL/auth/instagram/callback`
-   (https, exact match). Copy the **Instagram App ID** and **Instagram app secret** into
-   `IG_APP_ID` and `IG_APP_SECRET`.
-3. Add your own account as an Instagram tester, connect it, and run the whole flow once.
-4. **Before real creators can connect you need App Review.** Until then only people with a role on the
-   app can sign in. Request advanced access for `instagram_business_basic` and
-   `instagram_business_manage_insights`. Meta will ask for a privacy policy URL (`/privacy`; fill in the
-   placeholders first), data deletion instructions (`/privacy#delete`) and usually business
-   verification. Plan for this to take days or weeks.
-5. Set `DEMO_MODE=0` and deploy (below).
+1. Create an app at developers.facebook.com with the use case *Manage messaging & content on Instagram*,
+   and connect a business portfolio (required for Unified login).
+2. Open *Use cases > Customize > API setup with Unified login*. Create a login configuration
+   (token type: **User access token**; permissions `instagram_basic`, `instagram_manage_insights`,
+   `pages_show_list`, `pages_read_engagement`). Copy its **Configuration ID**.
+3. Register the redirect URI `BASE_URL/auth/instagram/callback` (https, exact match) on the same page.
+4. In *App settings > Basic* copy the **App ID** and **App secret**. Set `FB_APP_ID`, `FB_APP_SECRET`,
+   `FB_CONFIG_ID` (and `BASE_URL`, `DEMO_MODE=0`).
+5. Add your own Facebook account under *App roles > Roles*, run the flow once. Your Instagram account must
+   be Creator/Business **and linked to a Facebook Page**.
+6. **Before real creators can connect you need App Review** (advanced access to the permissions above, a
+   privacy policy at `/privacy`, data deletion at `/privacy#delete`, and business verification).
+   Until then only people with a role on the app can sign in.
 
 Creators need a **Creator or Business** account. Personal accounts can't be read. Switching is free in
 Instagram settings, and the type-in-your-numbers option is the fallback.

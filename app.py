@@ -179,6 +179,7 @@ async def onboard(body: OnboardIn, request: Request):
             raise ApiError("not_found", "Sample mode is off.", 404)
         followers, posts = demo.synthetic(handle)
         result = scoring.compute(scoring.summarize_posts(followers, posts), body.category, "sample")
+        result.update(scoring.highlights(posts))
         source, verified = "sample", False
     else:
         s = body.stats
@@ -204,7 +205,7 @@ async def ig_callback(request: Request, code: str = "", state: str = "", error: 
         return RedirectResponse("/?error=expired")
     try:
         token = await ig.exchange_code(code)
-        data = await ig.fetch_all(token)
+        data = await ig.fetch_all(token, prefer=pending["handle"])
         username = (data["profile"].get("username") or "").lower()
         followers = int(data["profile"].get("followers_count") or 0)
         if not username or not data["posts"]:
@@ -214,6 +215,7 @@ async def ig_callback(request: Request, code: str = "", state: str = "", error: 
         return RedirectResponse("/?error=ig_failed")
     summary = scoring.summarize_posts(followers, data["posts"], reach_28d=data["reach_28d"])
     result = scoring.compute(summary, pending["category"], "instagram")
+    result.update(scoring.highlights(data["posts"]))
     cid, key = db.save_creator(handle=username, claimed_handle=pending["handle"], category=pending["category"],
                                contact=pending["contact"], ref=pending["ref"], source="instagram",
                                verified=True, result=result)
@@ -262,7 +264,8 @@ def admin_creators():
             "contact": row["contact"], "ref": row["ref"], "source": row["source"],
             "verified": bool(row["verified"]), "followers": row["followers"], "score": row["score"],
             "tier": r["tier"], "rates": r["rates"], "flags": [f["code"] for f in r["flags"]],
-            "metrics": r["metrics"],
+            "metrics": r["metrics"], "post_mix": r.get("post_mix") or {},
+            "top_posts": r.get("top_posts") or [],
         })
     return {"creators": out}
 

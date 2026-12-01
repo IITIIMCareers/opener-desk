@@ -48,6 +48,8 @@ const COLS = [
   ['tier', 'Tier', r => esc(r.tier)],
   ['reel', 'Reel rate', r => `${inr(r.rates.reel.low)} to ${inr(r.rates.reel.high)}`, 'n', r => r.rates.reel.mid],
   ['ugc', 'UGC', r => inr(r.rates.ugc.mid), 'n', r => r.rates.ugc.mid],
+  ['mix', 'Post types', r => Object.entries(r.post_mix).map(([k, v]) => v + ' ' + esc(k)).join(', ') || '<span class="mute">n/a</span>'],
+  ['top', 'Top 3 posts', r => r.top_posts.map(p => (p.url && /^https:\/\/(www\.)?instagram\.com\//.test(p.url) ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">` : '<span>') + esc(p.kind) + ' ' + (p.views != null ? Number(p.views).toLocaleString('en-IN') : 'n/a') + (p.url ? '</a>' : '</span>')).join('<br>') || '<span class="mute">n/a</span>', '', r => r.top_posts.length],
   ['source', 'Data', r => r.verified ? '<span class="badge ok">Verified</span>' : `<span class="badge warn">${r.source === 'sample' ? 'Sample' : 'Self-reported'}</span>`],
   ['flags', 'Flags', r => r.flags.filter(f => !['self_reported', 'sample_data'].includes(f)).map(esc).join(', ') || '<span class="mute">none</span>', '', r => r.flags.length],
   ['contact', 'Contact', r => /^\+\d/.test(r.contact) ? `<a href="https://wa.me/${r.contact.slice(1)}" target="_blank" rel="noopener noreferrer">${esc(r.contact)}</a>` : `<a href="mailto:${esc(r.contact)}">${esc(r.contact)}</a>`],
@@ -95,8 +97,8 @@ function draw() {
 
 function csv() {
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const head = ['handle', 'category', 'followers', 'v_score', 'tier', 'reel_low', 'reel_high', 'ugc_mid', 'verified', 'source', 'flags', 'contact', 'ref', 'joined'];
-  const lines = view().map(r => [r.handle, r.category_label, r.followers, r.score, r.tier, r.rates.reel.low, r.rates.reel.high, r.rates.ugc.mid, r.verified, r.source, r.flags.join('|'), r.contact, r.ref, r.created_at].map(q).join(','));
+  const head = ['handle', 'category', 'followers', 'post_types', 'top_posts', 'v_score', 'tier', 'reel_low', 'reel_high', 'ugc_mid', 'verified', 'source', 'flags', 'contact', 'ref', 'joined'];
+  const lines = view().map(r => [r.handle, r.category_label, r.followers, Object.entries(r.post_mix).map(([k, v]) => v + ' ' + k).join('; '), r.top_posts.map(p => p.kind + ':' + (p.url || '') + ':' + (p.views ?? '')).join(' | '), r.score, r.tier, r.rates.reel.low, r.rates.reel.high, r.rates.ugc.mid, r.verified, r.source, r.flags.join('|'), r.contact, r.ref, r.created_at].map(q).join(','));
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([[head.join(','), ...lines].join('\n')], { type: 'text/csv' }));
   a.download = 'creators.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);

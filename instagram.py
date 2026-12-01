@@ -1,6 +1,6 @@
 """Instagram: handle parsing, Business Login (OAuth) and Graph API reads.
 
-Uses the official "Instagram API with Instagram Login". Nothing here scrapes Instagram.
+Uses the official Instagram Graph API through Facebook Login for Business (Unified login). Nothing here scrapes Instagram.
 Access tokens are used once during onboarding and are never stored or logged.
 """
 from __future__ import annotations
@@ -20,8 +20,8 @@ from scoring import Post
 logging.getLogger("httpx").setLevel(logging.WARNING)  # request URLs contain access tokens
 log = logging.getLogger("cadre.instagram")
 
-GRAPH = f"https://graph.instagram.com/{settings.IG_API_VERSION}"
-SCOPES = "instagram_business_basic,instagram_business_manage_insights"
+GRAPH = f"https://graph.facebook.com/{settings.IG_API_VERSION}"
+SCOPES = "instagram_basic,instagram_manage_insights,pages_show_list,pages_read_engagement,business_management"
 HANDLE_RE = re.compile(r"^[a-z0-9._]{1,30}$")
 RESERVED = {"p", "reel", "reels", "tv", "explore", "accounts", "direct", "about", "legal",
             "developer", "web", "s", "share", "hashtag", "locations", "challenge"}
@@ -69,25 +69,29 @@ def parse_handle(raw: str | None) -> str | None:
 # ------------------------------------------------------------------ OAuth
 
 def auth_url(state: str) -> str:
-    q = urlencode({"client_id": settings.IG_APP_ID, "redirect_uri": settings.REDIRECT_URI,
-                   "response_type": "code", "scope": SCOPES, "state": state})
-    return "https://www.instagram.com/oauth/authorize?" + q
+    p = {"client_id": settings.IG_APP_ID, "redirect_uri": settings.REDIRECT_URI,
+         "response_type": "code", "state": state}
+    if settings.FB_CONFIG_ID:      # Facebook Login for Business: permissions live in the configuration
+        p["config_id"] = settings.FB_CONFIG_ID
+        p["override_default_response_type"] = "true"
+    else:
+        p["scope"] = SCOPES
+    return f"https://www.facebook.com/{settings.IG_API_VERSION}/dialog/oauth?" + urlencode(p)
 
 
 async def exchange_code(code: str) -> str:
     code = code.split("#")[0]
     async with httpx.AsyncClient(timeout=20) as c:
-        r = await c.post("https://api.instagram.com/oauth/access_token", data={
+        r = await c.get(GRAPH + "/oauth/access_token", params={
             "client_id": settings.IG_APP_ID, "client_secret": settings.IG_APP_SECRET,
-            "grant_type": "authorization_code", "redirect_uri": settings.REDIRECT_URI, "code": code})
+            "redirect_uri": settings.REDIRECT_URI, "code": code})
     try:
         body = r.json()
     except ValueError:
         raise IGError("token exchange returned non-JSON")
     if r.status_code != 200:
-        raise IGError(f"token exchange failed: {body.get('error_message') or body.get('error') or r.status_code}")
-    if isinstance(body.get("data"), list) and body["data"]:
-        body = body["data"][0]
+        err = body.get("error", {}) if isinstance(body, dict) else {}
+        raise IGError(f"token exchange failed: {err.get('message') or r.status_code}")
     if not body.get("access_token"):
         raise IGError("token exchange returned no token")
     return body["access_token"]
@@ -129,13 +133,20 @@ def _kind(m: dict) -> str:
     return "carousel" if m.get("media_type") == "CAROUSEL_ALBUM" else "post"
 
 
-async def fetch_all(token: str, limit: int = 25) -> dict:
+async def fetch_all(token: str, limit: int = 25, prefer: str | None = None) -> dict:
     """Returns {'profile': {...}, 'posts': [Post], 'reach_28d': int | None}."""
     async with httpx.AsyncClient(timeout=20) as c:
-        profile = await _get(c, "/me", token, {
-            "fields": "user_id,username,name,account_type,profile_picture_url,followers_count,media_count"})
-        media = (await _get(c, "/me/media", token, {
-            "fields": "id,media_type,media_product_type,timestamp,like_count,comments_count",
+        fields = "id,username,name,profile_picture_url,followers_count,media_count"
+        pages = (await _get(c, "/me/accounts", token, {
+            "fields": f"instagram_business_account{{{fields}}}", "limit": 50})).get("data", [])
+        accounts = [p["instagram_business_account"] for p in pages if p.get("instagram_business_account")]
+        if not accounts:
+            raise IGError("no Instagram professional account linked to a Facebook Page")
+        profile = next((a for a in accounts if (a.get("username") or "").lower() == (prefer or "").lower()),
+                       accounts[0])
+        uid = profile["id"]
+        media = (await _get(c, f"/{uid}/media", token, {
+            "fields": "id,media_type,media_product_type,timestamp,like_count,comments_count,permalink,thumbnail_url,media_url",
             "limit": limit})).get("data", [])
         sem = asyncio.Semaphore(6)
 
@@ -149,13 +160,14 @@ async def fetch_all(token: str, limit: int = 25) -> dict:
             pick = lambda a, b: ins.get(a) if ins.get(a) is not None else m.get(b)  # noqa: E731
             return Post(kind=_kind(m), ts=ts, views=ins.get("views"), reach=ins.get("reach"),
                         likes=pick("likes", "like_count"), comments=pick("comments", "comments_count"),
-                        saves=ins.get("saved"), shares=ins.get("shares"))
+                        saves=ins.get("saved"), shares=ins.get("shares"),
+                        permalink=m.get("permalink"), thumb=m.get("thumbnail_url") or m.get("media_url"))
 
         posts = [p for p in await asyncio.gather(*[one(m) for m in media]) if p]
         reach_28d = None
         try:
             now = int(time.time())
-            d = await _get(c, "/me/insights", token, {
+            d = await _get(c, f"/{uid}/insights", token, {
                 "metric": "reach", "period": "day", "metric_type": "total_value",
                 "since": now - 28 * 86400, "until": now})
             reach_28d = d["data"][0]["total_value"]["value"]

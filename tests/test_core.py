@@ -150,21 +150,22 @@ REAL_CLIENT = httpx.AsyncClient
 
 def fake_instagram(request: httpx.Request) -> httpx.Response:
     url = request.url
-    if url.host == "api.instagram.com" and url.path == "/oauth/access_token":
-        assert b"authorization_code" in request.content and b"code=GOODCODE" in request.content
-        return httpx.Response(200, json={"data": [{"access_token": "TOK", "user_id": "1", "permissions": "x"}]})
-    assert url.host == "graph.instagram.com" and url.params["access_token"] == "TOK"
+    assert url.host == "graph.facebook.com"
     path = url.path.split("/", 2)[2]  # drop /v25.0
-    if path == "me":
-        return httpx.Response(200, json={"user_id": "1", "username": "Real.Creator", "account_type": "MEDIA_CREATOR",
-                                         "followers_count": 52_000, "media_count": 140})
-    if path == "me/media":
+    if path == "oauth/access_token":
+        assert url.params["code"] == "GOODCODE"
+        return httpx.Response(200, json={"access_token": "TOK", "token_type": "bearer"})
+    assert url.params["access_token"] == "TOK"
+    if path == "me/accounts":
+        return httpx.Response(200, json={"data": [{"id": "p1", "instagram_business_account": {
+            "id": "1", "username": "Real.Creator", "followers_count": 52_000, "media_count": 140}}]})
+    if path == "1/media":
         now = datetime.now(timezone.utc)
         media = [{"id": f"m{i}" + ("bad" if i == 3 else ""), "timestamp": (now - timedelta(days=2 * i + 1)).strftime("%Y-%m-%dT%H:%M:%S+0000"),
                   "media_type": "VIDEO" if i % 3 else "CAROUSEL_ALBUM", "media_product_type": "REELS" if i % 3 else "FEED",
                   "like_count": 800, "comments_count": 30} for i in range(12)]
         return httpx.Response(200, json={"data": media})
-    if path == "me/insights":
+    if path == "1/insights":
         return httpx.Response(200, json={"data": [{"name": "reach", "total_value": {"value": 410_000}}]})
     if path.endswith("/insights"):
         metrics = url.params["metric"].split(",")
@@ -187,7 +188,7 @@ def start_live(c):
     r = c.post("/api/onboard", json={**BASE, "method": "instagram", "stats": None, "handle": "someone.else", "ref": "tag 1!"})
     assert r.status_code == 200, r.text
     url = r.json()["url"]
-    assert url.startswith("https://www.instagram.com/oauth/authorize?") and "instagram_business_manage_insights" in url
+    assert url.startswith("https://www.facebook.com/v25.0/dialog/oauth?") and "instagram_manage_insights" in url
     return httpx.URL(url).params["state"]
 
 
@@ -226,3 +227,22 @@ def test_live_flow_handles_token_failure(live, monkeypatch):
     c = TestClient(__import__("app").app, follow_redirects=False)
     state = start_live(c)
     assert c.get("/auth/instagram/callback", params={"code": "x", "state": state}).headers["location"] == "/?error=ig_failed"
+
+
+def test_highlights_top3_and_mix():
+    import scoring
+    now = datetime.now(timezone.utc)
+    ps = [scoring.Post("reel", now - timedelta(days=i), views=v, likes=10) for i, v in enumerate([100, 900, 500, 700, 50])]
+    ps.append(scoring.Post("carousel", now, views=None, likes=5, permalink="https://www.instagram.com/p/x/"))
+    h = scoring.highlights(ps)
+    assert [p["views"] for p in h["top_posts"]] == [900, 700, 500]
+    assert h["post_mix"] == {"reel": 5, "carousel": 1}
+
+
+def test_live_result_has_top_posts(live):
+    c = TestClient(__import__("app").app, follow_redirects=False)
+    state = start_live(c)
+    r = c.get("/auth/instagram/callback", params={"code": "GOODCODE", "state": state})
+    cid, key = r.headers["location"][3:].split("?k=")
+    d = c.get(f"/api/creators/{cid}", params={"k": key}).json()
+    assert len(d["result"]["top_posts"]) == 3 and d["result"]["post_mix"]

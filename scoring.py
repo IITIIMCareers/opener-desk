@@ -74,6 +74,8 @@ class Post:
     comments: int | None = None
     saves: int | None = None
     shares: int | None = None
+    permalink: str | None = None
+    thumb: str | None = None
 
     def interactions(self) -> int:
         return sum(v or 0 for v in (self.likes, self.comments, self.saves, self.shares))
@@ -144,6 +146,22 @@ def summarize_posts(followers: int, posts: list[Post], now: datetime | None = No
         "view_cv": cv,
         "n_posts": len(posts),
         "reach_28d": reach_28d,
+    }
+
+
+def highlights(posts: list[Post], n: int = 3) -> dict:
+    """Top posts by views (reach, then interactions as fallback) plus the format mix."""
+    def key(p: Post):
+        return (p.views if p.views is not None else -1, p.reach if p.reach is not None else -1, p.interactions())
+    top = sorted(posts, key=key, reverse=True)[:n]
+    mix: dict[str, int] = {}
+    for p in posts:
+        mix[p.kind] = mix.get(p.kind, 0) + 1
+    return {
+        "top_posts": [{"kind": p.kind, "date": p.ts.strftime("%Y-%m-%d"), "views": p.views, "reach": p.reach,
+                       "likes": p.likes, "comments": p.comments, "saves": p.saves, "shares": p.shares,
+                       "interactions": p.interactions(), "url": p.permalink, "thumb": p.thumb} for p in top],
+        "post_mix": mix,
     }
 
 

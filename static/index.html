@@ -217,6 +217,10 @@ async function showDashboard(id, key) {
         <div class="track" role="img" aria-label="${esc(c.label)} ${c.score} out of 100"><i style="width:${c.score}%"></i></div><p class="small mute">${esc(c.detail)}</p></div>`).join('')}</div>
     </section>
 
+    ${(r.top_posts || []).length ? `<section class="card"><h2>Your top ${r.top_posts.length} posts</h2>
+      <p class="small mute">${Object.entries(r.post_mix || {}).map(([k, v]) => v + ' ' + k + (v > 1 ? 's' : '')).join(', ')} analysed</p>
+      <ol class="tips">${r.top_posts.map(p => `<li><b>${esc(p.kind)}</b> from ${esc(p.date)}: ${p.views != null ? Number(p.views).toLocaleString('en-IN') + ' views' : 'views n/a'}${p.reach != null ? ', ' + Number(p.reach).toLocaleString('en-IN') + ' reach' : ''}, ${Number(p.interactions).toLocaleString('en-IN')} interactions${p.url && /^https:\/\/(www\.)?instagram\.com\//.test(p.url) ? ` <a href="${esc(p.url)}" target="_blank" rel="noopener">View</a>` : ''}</li>`).join('')}</ol></section>` : ''}
+
     ${r.tips.length ? `<section class="card"><h2>How to raise it</h2><ul class="tips">${r.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}
 
     <section class="card"><h2>What happens next</h2>

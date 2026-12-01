@@ -1,26 +1,28 @@
-# Creator data lives in a SQLite file, so this needs a persistent disk, which Render only offers on paid plans.
-# On the free plan the file is wiped on every deploy and restart. Fine for a demo, not for real creators.
+# Free plan: signups are wiped on every restart/redeploy (fine for testing).
+# For real creators switch to plan: starter and add the disk block below.
 services:
   - type: web
-    name: cadre
+    name: opener-desk
     runtime: python
-    plan: starter
+    plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
-    disk:
-      name: cadre-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
-      - key: DATABASE_PATH
-        value: /var/data/cadre.db
       - key: BASE_URL
-        sync: false        # e.g. https://cadre.onrender.com (or your own domain)
-      - key: IG_APP_ID
-        sync: false
-      - key: IG_APP_SECRET
+        value: https://opener-desk.onrender.com
+      - key: FB_APP_ID
+        value: "1856440865682318"
+      - key: FB_CONFIG_ID
+        value: "953235191059744"
+      - key: FB_APP_SECRET
         sync: false
       - key: ADMIN_KEY
-        generateValue: true
+        sync: false
       - key: DEMO_MODE
         value: "0"
+      - key: APP_NAME
+        value: V Score
+    # disk:
+    #   name: cadre-data
+    #   mountPath: /var/data
+    # (also set DATABASE_PATH=/var/data/cadre.db)
