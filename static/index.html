@@ -82,7 +82,7 @@ function showJoin() {
       <p class="lead">Confirm your account once. We work out a fair valuation from your real views and reach, pitch you to brands, and pay you ourselves.</p>
       <ol class="next">
         <li><b>1</b><span><strong>Confirm</strong><br><span class="mute">Your handle and what you post about.</span></span></li>
-        <li><b>2</b><span><strong>Connect Instagram</strong><br><span class="mute">Read-only access, no Facebook Page needed. We never post or message from your account.</span></span></li>
+        <li><b>2</b><span><strong>Share your numbers</strong><br><span class="mute">Upload screenshots of your profile and Insights, or type them in. No login or Facebook Page needed. Business and Creator accounts can also connect Instagram.</span></span></li>
         <li><b>3</b><span><strong>See your valuation card</strong><br><span class="mute">Fair valuations per reel, post, story and UGC video, in V Points.</span></span></li>
       </ol>
       ${last ? `<p style="margin-top:24px"><a class="btn" href="${esc(last)}">Open my valuation card</a></p>` : ''}
@@ -100,40 +100,38 @@ function showJoin() {
         <legend class="lbl" id="catl" style="padding:0">What do you mostly post about?</legend>
         <div class="chips">${CFG.categories.map(c => `<label class="chip"><input type="radio" name="cat" value="${c.id}" ${c.id === cat ? 'checked' : ''}><span>${esc(c.label)}</span></label>`).join('')}</div>
       </fieldset>
-      <p class="note" style="margin-bottom:14px"><strong>Quick connect.</strong> Sign in with Instagram in one tap. No Facebook Page needed. Your account must be a Business or Creator account, which is free to switch to in Instagram under Settings, Account type and tools.</p>
-      <p class="note" style="margin-bottom:26px"><strong>How we reach you.</strong> We message you on Instagram, never by phone or email. When our DM arrives, accept the message request, and check your Hidden Requests and spam folders if you don't see it.</p>
+      <p class="note" style="margin-bottom:22px"><strong>How we reach you.</strong> We message you on Instagram, never by phone or email. When our DM arrives, accept the message request, and check your Hidden Requests and spam folders if you don't see it.</p>
 
-      <details class="manual" ${live ? '' : 'open'}>
-        <summary>${live ? "Can't connect Instagram? Enter your numbers instead" : 'Enter your numbers'}</summary>
-        <p class="hint" style="margin:0 0 14px">Typical numbers from your last 10 to 20 posts, from Instagram Insights. Typed-in numbers give a lower estimate than a connected account.</p>
+      <section aria-labelledby="nl" style="border-top:1px solid var(--line);padding-top:18px;margin-bottom:6px">
+        <h3 id="nl" class="lbl" style="margin:0 0 6px">Your numbers</h3>
+        ${CFG.extract ? `
+        <div class="field" id="shotbox">
+          <label for="shots">Upload screenshots and we fill this in for you</label>
+          <p class="hint" style="margin:0 0 10px">Up to 3 screenshots: your profile page, and Insights if you have it. You check every number before continuing. Screenshots are read once and not stored.</p>
+          <input id="shots" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+          <div class="row" style="margin-top:10px;gap:12px;align-items:center"><button type="button" class="btn" id="readbtn">Read my numbers</button><span class="small mute" id="shotmsg" role="status" aria-live="polite"></span></div>
+        </div>
+        <p class="hint" style="margin:0 0 14px">Or type them in. Use typical numbers from your last 10 to 20 posts.</p>` :
+        `<p class="hint" style="margin:0 0 14px">Typical numbers from your last 10 to 20 posts, from Instagram Insights. Typed-in numbers give a lower estimate than a connected account.</p>`}
         <div class="two">
           ${[['m_followers','Followers'],['m_views','Typical reel views'],['m_reach','Typical post reach (optional)'],['m_likes','Typical likes per post'],['m_comments','Typical comments per post'],['m_ppw','Posts per week']]
             .map(([id, l]) => `<div class="field"><label for="${id}">${l}</label><input id="${id}" inputmode="decimal" placeholder="0"></div>`).join('')}
         </div>
         <div class="field"><label for="m_last">Last post</label>
           <select id="m_last"><option value="3">In the last 3 days</option><option value="7" selected>In the last week</option><option value="14">In the last 2 weeks</option><option value="30">In the last month</option><option value="60">More than a month ago</option></select></div>
-      </details>
+      </section>
 
       <label class="check field" style="margin-top:6px"><input type="checkbox" id="consent">
         <span>I agree that ${esc(CFG.appName)} can read my Instagram insights, keep a snapshot of them, and share my profile summary (never my login) with brands. I can delete my data any time.</span></label>
 
       <p id="err" class="note err hidden" role="alert" style="margin-bottom:14px"></p>
       <div class="stack">
-        ${live ? `<button class="btn pri block" id="go" data-m="instagram">Connect Instagram</button>` : ''}
-        <button class="btn ${live ? 'hidden' : 'pri'} block" id="go2" data-m="manual">See my estimate</button>
+        <button class="btn pri block" id="go2" data-m="manual">See my estimate</button>
+        ${live ? `<button class="btn quiet block" id="go" data-m="instagram">Or connect a Business or Creator Instagram account</button>` : ''}
         ${CFG.demo ? `<button class="btn quiet" id="go3" data-m="demo">Try it with sample data</button>` : ''}
       </div>
     </section>
   </div>`;
-
-  const man = $('details.manual');
-  const sync = () => {
-    if (!live) return;
-    $('#go').classList.toggle('hidden', man.open);
-    $('#go2').classList.toggle('hidden', !man.open);
-    $('#go2').classList.toggle('pri', man.open);
-  };
-  man.addEventListener('toggle', sync); sync();
 
   let t;
   const who = async () => {
@@ -148,6 +146,42 @@ function showJoin() {
   };
   $('#handle').addEventListener('input', () => { clearTimeout(t); t = setTimeout(who, 350); });
   who();
+
+  const shots = $('#shots');
+  if (shots) {
+    const msg = $('#shotmsg'), say = m => msg.textContent = m;
+    const toJpeg = file => new Promise((ok, no) => {
+      const img = new Image(), u = URL.createObjectURL(file);
+      img.onload = () => {
+        const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+        ok(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
+      };
+      img.onerror = () => { URL.revokeObjectURL(u); no(); };
+      img.src = u;
+    });
+    const FILL = { followers: 'm_followers', reel_views: 'm_views', reach: 'm_reach', likes: 'm_likes', comments: 'm_comments', posts_per_week: 'm_ppw' };
+    $('#readbtn').addEventListener('click', async () => {
+      const files = [...shots.files].slice(0, 3);
+      if (!files.length) return say('Choose 1 to 3 screenshots first.');
+      const btn = $('#readbtn'); btn.disabled = true; say('Reading your screenshots...');
+      try {
+        const images = []; for (const f of files) images.push({ media_type: 'image/jpeg', data: await toJpeg(f) });
+        const r = await api('/api/extract', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ images }) });
+        let n = 0;
+        for (const [k, id] of Object.entries(FILL)) {
+          const v = r.stats[k]; if (v === null || v === undefined) continue;
+          const el = $('#' + id); el.value = v; el.style.background = 'var(--soft)'; n++;
+          el.addEventListener('input', () => el.style.background = '', { once: true });
+        }
+        if (r.stats.last_post) $('#m_last').value = String(r.stats.last_post);
+        say(`Filled in ${n} of 6 numbers. Check each one, and type any that are blank.`);
+        ($('#m_followers').closest('.two') || $('#m_followers')).scrollIntoView({ block: 'center', behavior: 'smooth' });
+      } catch (e) { say(e?.message || "We couldn't read that image. Try another screenshot, or type your numbers."); }
+      btn.disabled = false;
+    });
+  }
 
   async function submit(method, btn) {
     const err = $('#err'); err.classList.add('hidden');

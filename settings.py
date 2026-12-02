@@ -39,3 +39,8 @@ IG_DISCOVERY_TOKEN = os.getenv("IG_DISCOVERY_TOKEN", "")
 ADMIN_KEY = os.getenv("ADMIN_KEY", "")
 DEMO_MODE = _flag("DEMO_MODE")
 DATABASE_PATH = os.getenv("DATABASE_PATH") or "data/cadre.db"
+
+# Optional: lets creators upload Instagram screenshots and have the numbers read into the form for them to check.
+# Without a key the upload box is hidden and creators type their numbers instead.
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
+ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL") or "claude-haiku-4-5"

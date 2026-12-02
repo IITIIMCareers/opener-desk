@@ -14,6 +14,8 @@ services:
         sync: false
       - key: IG_LOGIN_APP_SECRET
         sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
       - key: FB_APP_ID
         value: "1856440865682318"
       - key: FB_CONFIG_ID

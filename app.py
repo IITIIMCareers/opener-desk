@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 import db
 import demo
+import extract
 import instagram as ig
 import scoring
 import settings
@@ -132,6 +133,7 @@ def config():
     return {
         "appName": settings.APP_NAME, "live": settings.LIVE, "demo": settings.DEMO_MODE,
         "preview": bool(settings.IG_DISCOVERY_USER_ID and settings.IG_DISCOVERY_TOKEN),
+        "extract": bool(settings.ANTHROPIC_API_KEY),
         "categories": [{"id": k, "label": v[0]} for k, v in scoring.CATEGORIES.items()],
     }
 
@@ -143,6 +145,25 @@ async def preview(request: Request, handle: str = ""):
     if not h:
         raise ApiError("bad_handle", "That doesn't look like an Instagram handle or profile link.")
     return {"handle": h, "preview": await ig.discover(h)}
+
+
+class ShotIn(BaseModel):
+    media_type: str = Field(max_length=20)
+    data: str = Field(max_length=extract.MAX_B64_CHARS)
+
+
+class ExtractIn(BaseModel):
+    images: list[ShotIn] = Field(max_length=extract.MAX_IMAGES)
+
+
+@app.post("/api/extract")
+async def extract_numbers(body: ExtractIn, request: Request):
+    """Screenshots in, numbers out. Nothing is saved; the creator checks the numbers and submits the form."""
+    limit(request, "extract", 10)
+    try:
+        return {"stats": await extract.read_screenshots([i.model_dump() for i in body.images])}
+    except extract.ExtractError as e:
+        raise ApiError(e.code, e.message, e.status)
 
 
 @app.post("/api/onboard")
