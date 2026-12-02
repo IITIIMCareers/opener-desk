@@ -46,7 +46,7 @@ const COLS = [
   ['followers', 'Followers', r => r.followers.toLocaleString('en-IN'), 'n'],
   ['score', 'V Score', r => r.score, 'n'],
   ['tier', 'Tier', r => esc(r.tier)],
-  ['reel', 'Reel rate', r => `${inr(r.rates.reel.low)} to ${inr(r.rates.reel.high)}`, 'n', r => r.rates.reel.mid],
+  ['reel', 'Reel valuation (₹)', r => `${inr(r.rates.reel.low)} to ${inr(r.rates.reel.high)}`, 'n', r => r.rates.reel.mid],
   ['ugc', 'UGC', r => inr(r.rates.ugc.mid), 'n', r => r.rates.ugc.mid],
   ['mix', 'Post types', r => Object.entries(r.post_mix).map(([k, v]) => v + ' ' + esc(k)).join(', ') || '<span class="mute">n/a</span>'],
   ['top', 'Top 3 posts', r => r.top_posts.map(p => (p.url && /^https:\/\/(www\.)?instagram\.com\//.test(p.url) ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">` : '<span>') + esc(p.kind) + ' ' + (p.views != null ? Number(p.views).toLocaleString('en-IN') : 'n/a') + (p.url ? '</a>' : '</span>')).join('<br>') || '<span class="mute">n/a</span>', '', r => r.top_posts.length],

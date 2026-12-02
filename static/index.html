@@ -16,7 +16,7 @@
   <header class="bar"><a class="logo" id="logo" href="/">V Score</a></header>
   <main id="app" aria-live="polite"><p class="mute"><span class="spin"></span></p></main>
   <footer>
-    <p>Estimates are not offers. Final rates depend on the brand, the brief, usage rights and exclusivity.
+    <p>Estimates are not offers. Final valuations depend on the brand, the brief, usage rights and exclusivity.
       <a href="/privacy">Privacy</a></p>
   </footer>
 </div>
@@ -25,7 +25,12 @@
 'use strict';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const inr = n => '₹' + Math.round(n).toLocaleString('en-IN');
+const POINT_INR = 1; // 1 V Point = ₹1. Change this one number to change the conversion.
+const vp = n => Math.round(n / POINT_INR).toLocaleString('en-IN');
+const vpl = n => vp(n) + ' V Points';
+// Colour band for a 0-100 score: green = strong, orange = average, red = weak.
+const band = s => s >= 70 ? 'good' : s >= 40 ? 'mid' : 'bad';
+const bandWord = s => s >= 70 ? 'Strong' : s >= 40 ? 'Average' : 'Weak';
 const params = new URLSearchParams(location.search);
 let CFG = null;
 
@@ -74,13 +79,13 @@ function showJoin() {
   <div class="split">
     <section class="pitch">
       <h1>What is your Instagram worth to brands?</h1>
-      <p class="lead">Confirm your account once. We work out a fair rate from your real views and reach, pitch you to brands, and pay you ourselves.</p>
+      <p class="lead">Confirm your account once. We work out a fair valuation from your real views and reach, pitch you to brands, and pay you ourselves.</p>
       <ol class="next">
         <li><b>1</b><span><strong>Confirm</strong><br><span class="mute">Your handle and what you post about.</span></span></li>
         <li><b>2</b><span><strong>Connect Instagram</strong><br><span class="mute">Read-only access. We never post or message from your account.</span></span></li>
-        <li><b>3</b><span><strong>See your rate card</strong><br><span class="mute">Fair rates per reel, post, story and UGC video.</span></span></li>
+        <li><b>3</b><span><strong>See your valuation card</strong><br><span class="mute">Fair valuations per reel, post, story and UGC video, in V Points.</span></span></li>
       </ol>
-      ${last ? `<p style="margin-top:24px"><a class="btn" href="${esc(last)}">Open my rate card</a></p>` : ''}
+      ${last ? `<p style="margin-top:24px"><a class="btn" href="${esc(last)}">Open my valuation card</a></p>` : ''}
     </section>
 
     <section class="card" aria-labelledby="fh">
@@ -195,31 +200,31 @@ async function showDashboard(id, key) {
     <div class="row sp"><div><h1 style="font-size:clamp(22px,5.5vw,30px)">@${esc(d.handle)}</h1><p class="mute">${esc(d.category_label)}</p></div>${trust}</div>
     ${d.handle_mismatch ? `<p class="note warn">You signed in as @${esc(d.handle)}, which is different from the handle you entered. We use the account you signed in with.</p>` : ''}
 
-    <section class="ticket" aria-label="Your V Score and estimated fair rate per reel">
+    <section class="ticket" aria-label="Your V Score and estimated fair valuation per reel">
       <p class="kicker">Your V Score</p>
-      <p class="score"><span>${r.score}</span><small>/ 100</small></p>
+      <p class="score ${band(r.score)}"><span>${r.score}</span><small>/ 100 · ${bandWord(r.score)}</small></p>
       <div class="perf"></div>
-      <p class="kicker">Estimated fair rate for one reel</p>
-      <p class="big" aria-label="${inr(head.low)} to ${inr(head.high)}"><span data-count="${head.low}">${inr(head.low)}</span><small>to</small><br><span data-count="${head.high}">${inr(head.high)}</span></p>
+      <p class="kicker">Estimated fair valuation for one reel</p>
+      <p class="big" aria-label="${vpl(head.low)} to ${vpl(head.high)}"><span data-count="${head.low}">${vp(head.low)}</span><small>to</small><br><span data-count="${head.high}">${vp(head.high)}</span><small class="unit">V Points</small></p>
       <div class="perf"></div>
       <div class="stub"><span>${esc(r.tier)} creator</span><span>${Number(r.followers).toLocaleString('en-IN')} followers</span></div>
     </section>
     <p class="small mute" style="margin-top:-8px">${basis}. Your V Score (0 to 100) shows how well your content travels compared with your follower count: views, reach, engagement and consistency.</p>
     ${flagText.map(f => `<p class="note warn">${esc(f.text)}${f.code === 'self_reported' && d.live ? ` <a href="/join?ig=${encodeURIComponent(d.handle)}&cat=${encodeURIComponent(d.category)}">Connect Instagram</a>` : ''}</p>`).join('')}
 
-    <section class="card"><h2>Rate card</h2>
-      <ul class="rates">${DELIVERABLES.map(([k, n, s]) => `<li><span class="name">${n}${s ? `<span class="sub">${s}</span>` : ''}</span><span class="lead" aria-hidden="true"></span><span class="amt">${inr(R[k].low)} to ${inr(R[k].high)}</span></li>`).join('')}</ul>
+    <section class="card"><h2>Valuation card</h2>
+      <ul class="rates">${DELIVERABLES.map(([k, n, s]) => `<li><span class="name">${n}${s ? `<span class="sub">${s}</span>` : ''}</span><span class="lead" aria-hidden="true"></span><span class="amt">${vp(R[k].low)} to ${vpl(R[k].high)}</span></li>`).join('')}</ul>
     </section>
 
     <section class="card"><h2>Brand collabs for you</h2>
-      ${(d.matches || []).length ? `<ul class="rates">${d.matches.map(m => `<li><span class="name">${esc(m.brand)}: ${esc(m.title)}<span class="sub">${esc(m.deliverable_label)}${m.brief ? ' · ' + esc(m.brief) : ''}</span></span><span class="lead" aria-hidden="true"></span><span class="amt">${inr(m.payout_low)} to ${inr(m.payout_high)}</span></li>`).join('')}</ul>
-      <p class="small mute">Estimated payout for your V Score, capped at the brand's budget. We confirm every deal with you before anything goes ahead.</p>`
+      ${(d.matches || []).length ? `<ul class="rates">${d.matches.map(m => `<li><span class="name">${esc(m.brand)}: ${esc(m.title)}<span class="sub">${esc(m.deliverable_label)}${m.brief ? ' · ' + esc(m.brief) : ''}</span></span><span class="lead" aria-hidden="true"></span><span class="amt">${vp(m.payout_low)} to ${vpl(m.payout_high)}</span></li>`).join('')}</ul>
+      <p class="small mute">Estimated payout, in V Points, for your V Score, capped at the brand's budget. We confirm every deal with you before anything goes ahead.</p>`
       : `<p style="margin-top:8px">No open campaigns match your profile right now. We add new brands regularly and will message you when one fits.</p>`}
     </section>
 
-    <section class="card"><h2>What shapes your rate</h2>
-      <div class="meters">${r.components.map(c => `<div class="meter"><div class="top"><span>${esc(c.label)}</span><span>${c.score}/100</span></div>
-        <div class="track" role="img" aria-label="${esc(c.label)} ${c.score} out of 100"><i style="width:${c.score}%"></i></div><p class="small mute">${esc(c.detail)}</p></div>`).join('')}</div>
+    <section class="card"><h2>What shapes your valuation</h2>
+      <div class="meters">${r.components.map(c => `<div class="meter ${band(c.score)}"><div class="top"><span>${esc(c.label)}</span><span class="val">${c.score}/100 · ${bandWord(c.score)}</span></div>
+        <div class="track" role="img" aria-label="${esc(c.label)} ${c.score} out of 100, ${bandWord(c.score).toLowerCase()}"><i style="width:${c.score}%"></i></div><p class="small mute">${esc(c.detail)}</p></div>`).join('')}</div>
     </section>
 
     ${(r.top_posts || []).length ? `<section class="card"><h2>Your top ${r.top_posts.length} posts</h2>
@@ -237,19 +242,19 @@ async function showDashboard(id, key) {
     </section>
   </div>`;
 
-  // The one animated moment: the rate counts up.
+  // The one animated moment: the valuation counts up.
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const t0 = performance.now(), dur = 800;
     const tick = now => {
       const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
-      document.querySelectorAll('[data-count]').forEach(el => el.textContent = inr(el.dataset.count * e));
+      document.querySelectorAll('[data-count]').forEach(el => el.textContent = vp(el.dataset.count * e));
       if (p < 1) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   }
 
   $('#del').addEventListener('click', async () => {
-    if (!confirm('Delete your rate card and all data we hold about you? This cannot be undone.')) return;
+    if (!confirm('Delete your valuation card and all data we hold about you? This cannot be undone.')) return;
     try {
       await api(`/api/creators/${encodeURIComponent(id)}?k=${encodeURIComponent(key)}`, { method: 'DELETE' });
       localStorage.removeItem('cadre.last');

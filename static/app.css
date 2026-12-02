@@ -1,7 +1,7 @@
 /* V Score. Editorial monochrome: white paper, black ink, hairlines, uppercase micro-type, no ornament. */
 :root{
   --paper:#FFFFFF; --card:#FFFFFF; --ink:#111111; --ink2:#6B6B6B; --line:#E3E3E3; --soft:#F5F5F3;
-  --ok:#111111; --ok-bg:#F5F5F3; --warn:#6B4E00; --warn-bg:#F7F3E8; --bad:#9A1B1B; --bad-bg:#FBF1F1; --focus:#111111;
+  --good:#1E8E3E; --mid:#E8820C; --bad-c:#D93025; --ok:#111111; --ok-bg:#F5F5F3; --warn:#6B4E00; --warn-bg:#F7F3E8; --bad:#9A1B1B; --bad-bg:#FBF1F1; --focus:#111111;
   --display:'Inter','Helvetica Neue',Helvetica,Arial,sans-serif;
   --body:'Inter','Helvetica Neue',Helvetica,Arial,sans-serif;
   color-scheme:light;
@@ -132,3 +132,10 @@ td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .tbl{border-collapse:collapse;width:100%}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Score colours: green strong (70+), orange average (40-69), red weak (under 40). Words are shown too, so colour is never the only signal. */
+.ticket .score.good span{color:#4ADE80} .ticket .score.mid span{color:#FFA94D} .ticket .score.bad span{color:#FF6B6B}
+.ticket .big .unit{display:block;margin:8px 0 0;font-size:.28em;letter-spacing:.2em;text-transform:uppercase}
+.meter.good .track i{background:var(--good)} .meter.mid .track i{background:var(--mid)} .meter.bad .track i{background:var(--bad-c)}
+.meter.good .val{color:var(--good)} .meter.mid .val{color:var(--mid)} .meter.bad .val{color:var(--bad-c)}
+.meter .val{font-weight:500}
