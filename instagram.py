@@ -142,9 +142,25 @@ async def fetch_all(token: str, limit: int = 25, prefer: str | None = None) -> d
     async with httpx.AsyncClient(timeout=20) as c:
         fields = "id,username,name,profile_picture_url,followers_count,media_count"
         pages = (await _get(c, "/me/accounts", token, {
-            "fields": f"instagram_business_account{{{fields}}}", "limit": 50})).get("data", [])
-        accounts = [p["instagram_business_account"] for p in pages if p.get("instagram_business_account")]
+            "fields": f"name,instagram_business_account{{{fields}}},connected_instagram_account{{id,username}}",
+            "limit": 50})).get("data", [])
+        accounts = []
+        for p in pages:
+            acc = p.get("instagram_business_account")
+            if not acc and p.get("connected_instagram_account", {}).get("id"):  # older linking method
+                try:
+                    acc = await _get(c, "/" + p["connected_instagram_account"]["id"], token, {"fields": fields})
+                except IGError:
+                    acc = None
+            if acc:
+                accounts.append(acc)
         if not accounts:
+            try:  # diagnostics only: which permissions were actually granted (no secrets)
+                perms = (await _get(c, "/me/permissions", token)).get("data", [])
+                granted = sorted(x["permission"] for x in perms if x.get("status") == "granted")
+            except IGError:
+                granted = ["?"]
+            log.warning("no IG account found: %d pages returned, granted permissions: %s", len(pages), ",".join(granted))
             raise NoPageError("no Instagram professional account linked to a Facebook Page")
         profile = next((a for a in accounts if (a.get("username") or "").lower() == (prefer or "").lower()),
                        accounts[0])
