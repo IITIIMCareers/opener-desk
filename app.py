@@ -212,7 +212,7 @@ async def ig_callback(request: Request, code: str = "", state: str = "", error: 
             raise ig.IGError("no username or no media")
     except ig.IGError as e:
         log.warning("instagram fetch failed: %s", e)
-        return RedirectResponse("/?error=ig_failed")
+        return RedirectResponse("/?error=no_page" if isinstance(e, ig.NoPageError) else "/?error=ig_failed")
     summary = scoring.summarize_posts(followers, data["posts"], reach_28d=data["reach_28d"])
     result = scoring.compute(summary, pending["category"], "instagram")
     result.update(scoring.highlights(data["posts"]))

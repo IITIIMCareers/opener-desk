@@ -246,3 +246,16 @@ def test_live_result_has_top_posts(live):
     cid, key = r.headers["location"][3:].split("?k=")
     d = c.get(f"/api/creators/{cid}", params={"k": key}).json()
     assert len(d["result"]["top_posts"]) == 3 and d["result"]["post_mix"]
+
+
+def test_no_page_gives_specific_error(live, monkeypatch):
+    orig = fake_instagram
+    def no_pages(request):
+        if request.url.path.endswith("/me/accounts"):
+            return httpx.Response(200, json={"data": [{"id": "p1"}]})
+        return orig(request)
+    monkeypatch.setattr(ig.httpx, "AsyncClient", lambda **kw: REAL_CLIENT(transport=httpx.MockTransport(no_pages), **kw))
+    c = TestClient(__import__("app").app, follow_redirects=False)
+    state = start_live(c)
+    r = c.get("/auth/instagram/callback", params={"code": "GOODCODE", "state": state})
+    assert r.headers["location"] == "/?error=no_page"

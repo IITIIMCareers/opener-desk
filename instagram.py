@@ -31,6 +31,10 @@ class IGError(Exception):
     pass
 
 
+class NoPageError(IGError):
+    """Login worked but no Facebook Page with a linked Instagram professional account was shared."""
+
+
 # ------------------------------------------------------------------ handles
 
 def parse_handle(raw: str | None) -> str | None:
@@ -141,7 +145,7 @@ async def fetch_all(token: str, limit: int = 25, prefer: str | None = None) -> d
             "fields": f"instagram_business_account{{{fields}}}", "limit": 50})).get("data", [])
         accounts = [p["instagram_business_account"] for p in pages if p.get("instagram_business_account")]
         if not accounts:
-            raise IGError("no Instagram professional account linked to a Facebook Page")
+            raise NoPageError("no Instagram professional account linked to a Facebook Page")
         profile = next((a for a in accounts if (a.get("username") or "").lower() == (prefer or "").lower()),
                        accounts[0])
         uid = profile["id"]
