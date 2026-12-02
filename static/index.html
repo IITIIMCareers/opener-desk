@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
-<title>Cadre: what your Instagram is worth to brands</title>
+<meta name="color-scheme" content="light">
+<title>V Score: what your Instagram is worth to brands</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Unbounded:wght@600;700;800&display=swap">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect y=%279%27 width=%2732%27 height=%2714%27 rx=%273%27 fill=%27%23FFB400%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500&display=swap">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 fill=%27%23111%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-size=%2716%27 font-family=%27Helvetica%27 fill=%27%23fff%27 text-anchor=%27middle%27%3EV%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 <div class="shell">
-  <header class="bar"><a class="logo" id="logo" href="/">Cadre</a></header>
+  <header class="bar"><a class="logo" id="logo" href="/">V Score</a></header>
   <main id="app" aria-live="polite"><p class="mute"><span class="spin"></span></p></main>
   <footer>
     <p>Estimates are not offers. Final rates depend on the brand, the brief, usage rights and exclusivity.
@@ -200,11 +200,14 @@ async function showDashboard(id, key) {
     <div class="row sp"><div><h1 style="font-size:clamp(22px,5.5vw,30px)">@${esc(d.handle)}</h1><p class="mute">${esc(d.category_label)}</p></div>${trust}</div>
     ${d.handle_mismatch ? `<p class="note warn">You signed in as @${esc(d.handle)}, which is different from the handle you entered. We use the account you signed in with.</p>` : ''}
 
-    <section class="ticket" aria-label="Estimated fair rate per reel">
-      <p class="kicker">Your estimated fair rate for one reel</p>
+    <section class="ticket" aria-label="Your V Score and estimated fair rate per reel">
+      <p class="kicker">Your V Score</p>
+      <p class="score"><span>${r.score}</span><small>/ 100</small></p>
+      <div class="perf"></div>
+      <p class="kicker">Estimated fair rate for one reel</p>
       <p class="big" aria-label="${inr(head.low)} to ${inr(head.high)}"><span data-count="${head.low}">${inr(head.low)}</span><small>to</small><br><span data-count="${head.high}">${inr(head.high)}</span></p>
       <div class="perf"></div>
-      <div class="stub"><span>V Score ${r.score}/100</span><span>${esc(r.tier)} creator</span><span>${Number(r.followers).toLocaleString('en-IN')} followers</span></div>
+      <div class="stub"><span>${esc(r.tier)} creator</span><span>${Number(r.followers).toLocaleString('en-IN')} followers</span></div>
     </section>
     <p class="small mute" style="margin-top:-8px">${basis}. Your V Score (0 to 100) shows how well your content travels compared with your follower count: views, reach, engagement and consistency.</p>
     ${flagText.map(f => `<p class="note warn">${esc(f.text)}${f.code === 'self_reported' && d.live ? ` <a href="/join?ig=${encodeURIComponent(d.handle)}&cat=${encodeURIComponent(d.category)}">Connect Instagram</a>` : ''}</p>`).join('')}
