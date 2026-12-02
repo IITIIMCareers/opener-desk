@@ -84,7 +84,7 @@ class ManualStats(BaseModel):
 class OnboardIn(BaseModel):
     handle: str
     category: str
-    contact: str
+    contact: str = ""
     consent: bool = False
     method: Literal["instagram", "manual", "demo"] = "instagram"
     ref: str = Field(default="", max_length=60)
@@ -153,9 +153,7 @@ async def onboard(body: OnboardIn, request: Request):
         raise ApiError("bad_handle", "Paste your profile link (instagram.com/yourname) or type your @handle.")
     if body.category not in scoring.CATEGORIES:
         raise ApiError("bad_category", "Pick the category that fits your content best.")
-    contact = normalize_contact(body.contact)
-    if not contact:
-        raise ApiError("bad_contact", "Enter a WhatsApp number or an email so brands can reach you through us.")
+    contact = "instagram-dm"  # we reach creators by Instagram DM, so no phone or email is collected
     if not body.consent:
         raise ApiError("no_consent", "Please tick the consent box to continue.")
     ref = clean_ref(body.ref)

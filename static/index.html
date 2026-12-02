@@ -77,7 +77,7 @@ function showJoin() {
       <p class="lead">Confirm your account once. We work out a fair rate from your real views and reach, pitch you to brands, and pay you ourselves.</p>
       <ol class="next">
         <li><b>1</b><span><strong>Confirm</strong><br><span class="mute">Your handle and what you post about.</span></span></li>
-        <li><b>2</b><span><strong>Connect Instagram</strong><br><span class="mute">Read-only. We never post or message for you.</span></span></li>
+        <li><b>2</b><span><strong>Connect Instagram</strong><br><span class="mute">Read-only access. We never post or message from your account.</span></span></li>
         <li><b>3</b><span><strong>See your rate card</strong><br><span class="mute">Fair rates per reel, post, story and UGC video.</span></span></li>
       </ol>
       ${last ? `<p style="margin-top:24px"><a class="btn" href="${esc(last)}">Open my rate card</a></p>` : ''}
@@ -95,11 +95,7 @@ function showJoin() {
         <legend class="lbl" id="catl" style="padding:0">What do you mostly post about?</legend>
         <div class="chips">${CFG.categories.map(c => `<label class="chip"><input type="radio" name="cat" value="${c.id}" ${c.id === cat ? 'checked' : ''}><span>${esc(c.label)}</span></label>`).join('')}</div>
       </fieldset>
-      <div class="field">
-        <label for="contact">WhatsApp number or email</label>
-        <input id="contact" autocomplete="tel email" inputmode="email" placeholder="98765 43210">
-        <p class="hint">Only we see this. Brands reach you through us.</p>
-      </div>
+      <p class="note" style="margin-bottom:26px"><strong>How we reach you.</strong> We message you on Instagram, never by phone or email. When our DM arrives, accept the message request, and check your Hidden Requests and spam folders if you don't see it.</p>
 
       <details class="manual" ${live ? '' : 'open'}>
         <summary>${live ? "Can't connect Instagram? Enter your numbers instead" : 'Enter your numbers'}</summary>
@@ -150,12 +146,11 @@ function showJoin() {
   async function submit(method, btn) {
     const err = $('#err'); err.classList.add('hidden');
     const fail = m => { err.textContent = m; err.classList.remove('hidden'); err.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
-    const handle = $('#handle').value, category = ($('input[name=cat]:checked') || {}).value, contact = $('#contact').value;
+    const handle = $('#handle').value, category = ($('input[name=cat]:checked') || {}).value;
     if (!parseHandle(handle)) return fail('Paste your profile link (instagram.com/yourname) or type your @handle.');
     if (!category) return fail('Pick the category that fits your content best.');
-    if (!contact.trim()) return fail('Enter a WhatsApp number or an email so brands can reach you through us.');
     if (!$('#consent').checked) return fail('Please tick the consent box to continue.');
-    const body = { handle, category, contact, consent: true, method, ref: params.get('ref') || '' };
+    const body = { handle, category, consent: true, method, ref: params.get('ref') || '' };
     if (method === 'manual') {
       const n = id => { const v = $('#' + id).value.replace(/,/g, '').trim(); return v === '' ? null : Number(v); };
       const s = { followers: n('m_followers'), reel_views: n('m_views'), reach: n('m_reach'), likes: n('m_likes'),
@@ -234,7 +229,7 @@ async function showDashboard(id, key) {
     ${r.tips.length ? `<section class="card"><h2>How to raise it</h2><ul class="tips">${r.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}
 
     <section class="card"><h2>What happens next</h2>
-      <p style="margin-top:8px">We pitch your profile to brands. You approve every deal before anything goes ahead, and we handle the payout.</p>
+      <p style="margin-top:8px">We pitch your profile to brands. You approve every deal before anything goes ahead, and we handle the payout. We will message you on Instagram, so accept our message request and check your Hidden Requests and spam folders.</p>
       <div class="row" style="margin-top:16px">
         ${d.live ? `<a class="btn" href="/join?ig=${encodeURIComponent(d.handle)}&cat=${encodeURIComponent(d.category)}">Refresh with Instagram</a>` : ''}
         <button class="btn danger" id="del">Delete my data</button>

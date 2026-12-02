@@ -52,14 +52,14 @@ const COLS = [
   ['top', 'Top 3 posts', r => r.top_posts.map(p => (p.url && /^https:\/\/(www\.)?instagram\.com\//.test(p.url) ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">` : '<span>') + esc(p.kind) + ' ' + (p.views != null ? Number(p.views).toLocaleString('en-IN') : 'n/a') + (p.url ? '</a>' : '</span>')).join('<br>') || '<span class="mute">n/a</span>', '', r => r.top_posts.length],
   ['source', 'Data', r => r.verified ? '<span class="badge ok">Verified</span>' : `<span class="badge warn">${r.source === 'sample' ? 'Sample' : 'Self-reported'}</span>`],
   ['flags', 'Flags', r => r.flags.filter(f => !['self_reported', 'sample_data'].includes(f)).map(esc).join(', ') || '<span class="mute">none</span>', '', r => r.flags.length],
-  ['contact', 'Contact', r => /^\+\d/.test(r.contact) ? `<a href="https://wa.me/${r.contact.slice(1)}" target="_blank" rel="noopener noreferrer">${esc(r.contact)}</a>` : `<a href="mailto:${esc(r.contact)}">${esc(r.contact)}</a>`],
+  ['contact', 'Contact', r => `<a href="https://ig.me/m/${encodeURIComponent(r.handle)}" target="_blank" rel="noopener noreferrer">DM @${esc(r.handle)}</a>`],
   ['ref', 'Source', r => esc(r.ref) || '<span class="mute">direct</span>'],
   ['created_at', 'Joined', r => esc(r.created_at.slice(0, 10))],
 ];
 
 function view() {
   const q = ($('#q')?.value || '').toLowerCase(), cat = $('#cat')?.value || '', ver = $('#ver')?.checked;
-  let out = rows.filter(r => (!q || r.handle.includes(q) || r.contact.toLowerCase().includes(q)) && (!cat || r.category === cat) && (!ver || r.verified));
+  let out = rows.filter(r => (!q || r.handle.includes(q)) && (!cat || r.category === cat) && (!ver || r.verified));
   const col = COLS.find(c => c[0] === sort.k), val = col?.[4] || (r => r[sort.k]);
   return out.sort((a, b) => { const x = val(a), y = val(b); return (x > y ? 1 : x < y ? -1 : 0) * sort.dir; });
 }
@@ -70,7 +70,7 @@ function draw() {
     $('#app').innerHTML = `<div class="stack">
       <div class="card stack" id="tools">
         <div class="row">
-          <div style="flex:1;min-width:200px"><label for="q">Search handle or contact</label><input id="q"></div>
+          <div style="flex:1;min-width:200px"><label for="q">Search handle</label><input id="q"></div>
           <div style="min-width:200px"><label for="cat">Category</label><select id="cat"><option value="">All</option>${cats.map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join('')}</select></div>
           <label class="check" style="margin-top:22px"><input type="checkbox" id="ver"> <span>Verified only</span></label>
           <button class="btn" id="csv" style="margin-top:22px">Export CSV</button>
@@ -97,8 +97,8 @@ function draw() {
 
 function csv() {
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const head = ['handle', 'category', 'followers', 'post_types', 'top_posts', 'v_score', 'tier', 'reel_low', 'reel_high', 'ugc_mid', 'verified', 'source', 'flags', 'contact', 'ref', 'joined'];
-  const lines = view().map(r => [r.handle, r.category_label, r.followers, Object.entries(r.post_mix).map(([k, v]) => v + ' ' + k).join('; '), r.top_posts.map(p => p.kind + ':' + (p.url || '') + ':' + (p.views ?? '')).join(' | '), r.score, r.tier, r.rates.reel.low, r.rates.reel.high, r.rates.ugc.mid, r.verified, r.source, r.flags.join('|'), r.contact, r.ref, r.created_at].map(q).join(','));
+  const head = ['handle', 'category', 'followers', 'post_types', 'top_posts', 'v_score', 'tier', 'reel_low', 'reel_high', 'ugc_mid', 'verified', 'source', 'flags', 'dm_link', 'ref', 'joined'];
+  const lines = view().map(r => [r.handle, r.category_label, r.followers, Object.entries(r.post_mix).map(([k, v]) => v + ' ' + k).join('; '), r.top_posts.map(p => p.kind + ':' + (p.url || '') + ':' + (p.views ?? '')).join(' | '), r.score, r.tier, r.rates.reel.low, r.rates.reel.high, r.rates.ugc.mid, r.verified, r.source, r.flags.join('|'), 'https://ig.me/m/' + r.handle, r.ref, r.created_at].map(q).join(','));
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([[head.join(','), ...lines].join('\n')], { type: 'text/csv' }));
   a.download = 'creators.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);

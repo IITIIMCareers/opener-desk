@@ -111,7 +111,7 @@ def test_manual_onboarding_and_dashboard_privacy():
 
 def test_validation_errors():
     for patch, code in [({"handle": "https://instagram.com/reel/xyz"}, "bad_handle"),
-                        ({"category": "nope"}, "bad_category"), ({"contact": "12"}, "bad_contact"),
+                        ({"category": "nope"}, "bad_category"),
                         ({"consent": False}, "no_consent"), ({"stats": None}, "bad_stats")]:
         r = client.post("/api/onboard", json={**BASE, **patch})
         assert r.status_code == 400 and r.json()["code"] == code, (patch, r.text)
@@ -281,3 +281,9 @@ def test_admin_campaign_flow(monkeypatch):
     d = c.get(r2.json()["url"].replace("/c/", "/api/creators/").replace("?k=", "?k=")).json()
     assert d["matches"] and d["matches"][0]["brand"] == "Glow"
     c.delete(f"/api/admin/campaigns/{r.json()['id']}", headers=H)
+
+
+def test_no_contact_needed():
+    body = {k: v for k, v in BASE.items() if k != "contact"}
+    r = client.post("/api/onboard", json={**body, "handle": "nocontact.user"})
+    assert r.status_code == 200, r.text
