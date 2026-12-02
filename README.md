@@ -17,47 +17,64 @@ The first run creates `.env` with `DEMO_MODE=1`. Run it again, open http://local
 "Try it with sample data". To see the creator list, set `ADMIN_KEY` in `.env` and open `/admin`.
 Tests: `pip install pytest && pytest`.
 
-## Go live with real Instagram data (recommended: Instagram Login, no Facebook Page)
+## Instagram connection (Instagram API with Instagram Login)
 
-Creators sign in with Instagram itself, so they don't need a Facebook Page. They still need a **Business or
-Creator** account (free to switch). Personal accounts can't be read by any app.
+Creators sign in with Instagram itself. **No Facebook Login and no Facebook Page.** They need a **Business or
+Creator** account (free to switch); personal accounts can't be read by any app, so they use the screenshot or
+type-your-numbers option instead.
 
-1. In your Meta app add the product *Instagram* and open *API setup with Instagram login*.
-2. Add `BASE_URL/auth/instagram/callback` under *Business login settings > OAuth redirect URIs* (exact match).
-3. Request the permissions `instagram_business_basic` and `instagram_business_manage_insights`.
-4. Copy the **Instagram app ID** and **Instagram app secret** (shown on that page, different from the Facebook
-   App ID) into `IG_LOGIN_APP_ID` and `IG_LOGIN_APP_SECRET`, then redeploy.
-5. Add each tester under *App roles > Instagram testers* and have them accept the invite in Instagram
+**Meta dashboard setup**
+
+1. Your Meta app must be a *Business* type app with the *Instagram* product (use case *Manage messaging & content
+   on Instagram*). Open *Instagram > API setup with Instagram login*. If that page says it is "not available for
+   newer apps", create a new Business app: Meta only offers this route on apps that have it.
+2. Under *Business login settings* add the OAuth redirect URI `BASE_URL/auth/instagram/callback` (exact match).
+3. Permissions: `instagram_business_basic` and `instagram_business_manage_insights`.
+4. Copy the **Instagram app ID** and **Instagram app secret** into `IG_LOGIN_APP_ID` and `IG_LOGIN_APP_SECRET`.
+5. Set `TOKEN_ENCRYPTION_KEY` (24+ random characters; Render's `render.yaml` generates one) and redeploy.
+6. Add each tester under *App roles > Roles* as an Instagram tester and accept the invite in Instagram
    (Settings > Apps and websites > Tester invites). **Before the public can connect you need App Review**
    (advanced access to both permissions, privacy policy at `/privacy`, data deletion, business verification).
 
-When those two variables are set, the Facebook route below is not used.
+**What happens when a creator connects**
 
-## Alternative: Facebook Login for Business (needs a linked Page)
+`/auth/instagram/callback` exchanges the code for a short-lived token, immediately swaps it for a 60-day token,
+reads the profile, recent media and insights, scores the account, and stores everything for that creator.
 
-This uses Meta's official Instagram Graph API through Facebook Login for Business ("Unified login", the
-only option for newer Meta apps). It does not scrape.
+- Account: username, ID, account type, followers, following, media count; per-day totals of reach, views,
+  accounts engaged, interactions, likes, comments, shares and saves (last 30 days, filled in as you refresh);
+  follower demographics (age, gender, country, city) when the account has 100+ followers.
+- Each post and Reel: views, reach, likes, comments, shares, saves, total interactions and, for Reels, average
+  and total watch time. Stories aren't synced (their insights expire after 24 hours).
+- **Nothing is invented.** A metric Instagram doesn't return for an account or media type has no row, shows as
+  "n/a" on the dashboard, and is listed under "Not provided by Instagram for your account".
+- History: one snapshot a day of follower and post metrics, so growth shows up over time. The dashboard compares
+  any date range with the equal-length range before it.
 
-1. Create an app at developers.facebook.com with the use case *Manage messaging & content on Instagram*,
-   and connect a business portfolio (required for Unified login).
-2. Open *Use cases > Customize > API setup with Unified login*. Create a login configuration
-   (token type: **User access token**; permissions `instagram_basic`, `instagram_manage_insights`,
-   `pages_show_list`, `pages_read_engagement`). Copy its **Configuration ID**.
-3. Register the redirect URI `BASE_URL/auth/instagram/callback` (https, exact match) on the same page.
-4. In *App settings > Basic* copy the **App ID** and **App secret**. Set `FB_APP_ID`, `FB_APP_SECRET`,
-   `FB_CONFIG_ID` (and `BASE_URL`, `DEMO_MODE=0`).
-5. Add your own Facebook account under *App roles > Roles*, run the flow once. Your Instagram account must
-   be Creator/Business **and linked to a Facebook Page**.
-6. **Before real creators can connect you need App Review** (advanced access to the permissions above, a
-   privacy policy at `/privacy`, data deletion at `/privacy#delete`, and business verification).
-   Until then only people with a role on the app can sign in.
+**Tokens**
 
-Creators need a **Creator or Business** account. Personal accounts can't be read. Switching is free in
-Instagram settings, and the type-in-your-numbers option is the fallback.
+- Stored encrypted (Fernet, key from `TOKEN_ENCRYPTION_KEY`) in `ig_accounts.token_enc`. No API response, log line
+  or page ever contains a token. The creator key travels in an `X-Creator-Key` header (not the URL) on the
+  Instagram routes.
+- Refreshed automatically: when a creator presses Refresh, or from a daily job that calls
+  `POST /api/admin/instagram/refresh-tokens` with your `X-Admin-Key` (see the commented cron block in
+  `render.yaml`). Instagram only refreshes tokens that are 24+ hours old and not yet expired.
+- Expired or revoked (Instagram error 190): the connection is marked `reauth_required` and the dashboard shows a
+  Reconnect link. Rate limits are reported as "try again later" and are not treated as expiry.
+- **Disconnect** (dashboard button, `DELETE /api/creators/{id}/instagram`) deletes the token and all synced
+  Instagram data; the valuation card stays, marked self-reported. Deleting the creator deletes everything.
 
-> The live path is tested against a mocked Instagram that follows Meta's documented response shapes
-> (token exchange, profile, media, per-post insights, a failing metric set). It has not been run
-> against the real API, so the first test with your own account is the real check.
+**Routes**
+
+| Route | Purpose |
+|---|---|
+| `GET /auth/instagram/callback` | OAuth callback, first sync |
+| `GET /api/creators/{id}/instagram?from=&to=` | Account, metrics for the range and the one before, daily series, demographics, posts, history |
+| `POST /api/creators/{id}/instagram/sync` | Manual refresh (30-second minimum gap) |
+| `DELETE /api/creators/{id}/instagram` | Disconnect |
+| `POST /api/admin/instagram/refresh-tokens` | Scheduled token upkeep (admin key) |
+
+The three `/api/creators/...` routes need that creator's private key; a creator can never read another's data.
 
 ## How the profile value works
 
@@ -103,9 +120,8 @@ outgrow one server (`db.py` is the only file to change).
 
 ## Privacy and data
 
-- Instagram access tokens are used once during sign-in and are never stored or logged. Re-syncing a
-  creator means asking them to connect again. Add encrypted token storage and refresh only when you want
-  automatic monthly updates.
+- Instagram access tokens are stored encrypted (see above), never returned by the API and never logged. Treat
+  `TOKEN_ENCRYPTION_KEY` and the database file as secrets.
 - A creator's rate card sits behind a long random link; only its hash is stored. Responses send
   `Referrer-Policy: no-referrer` so the link isn't leaked to other sites.
 - Creators can delete their record from the dashboard. Contact details are visible only with `ADMIN_KEY`.

@@ -5,6 +5,7 @@ import logging
 import re
 import time
 from collections import defaultdict, deque
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal, Optional
 
@@ -16,8 +17,10 @@ from pydantic import BaseModel, Field
 import db
 import demo
 import extract
+import igsync
 import instagram as ig
 import scoring
+import secrets_box
 import settings
 
 log = logging.getLogger("cadre")
@@ -180,7 +183,7 @@ async def onboard(body: OnboardIn, request: Request):
     ref = clean_ref(body.ref)
 
     if body.method == "instagram":
-        if not settings.LIVE:
+        if not settings.LIVE or not secrets_box.ready():
             raise ApiError("not_configured", "Instagram sign-in isn't set up on this server yet.", 503)
         state = db.create_pending(handle, body.category, contact, ref)
         resp = JSONResponse({"next": "redirect", "url": ig.auth_url(state)})
@@ -222,22 +225,30 @@ async def ig_callback(request: Request, code: str = "", state: str = "", error: 
     pending = db.pop_pending(state) if cookie and hmac.compare_digest(cookie.encode(), state.encode()) else None
     if not pending:
         return RedirectResponse("/?error=expired")
+    if not secrets_box.ready():
+        log.error("TOKEN_ENCRYPTION_KEY is not set; refusing to store an Instagram token")
+        return RedirectResponse("/?error=ig_failed")
     try:
-        token = await ig.exchange_code(code)
-        data = await ig.fetch_all(token, prefer=pending["handle"])
+        short = await ig.exchange_code(code)
+        token, expires_in = await ig.extend_token(short)          # 60-day token; the short one is discarded
+        data = await ig.fetch_all(token, limit=50)
         username = (data["profile"].get("username") or "").lower()
-        followers = int(data["profile"].get("followers_count") or 0)
         if not username or not data["posts"]:
-            raise ig.IGError("no username or no media")
+            return RedirectResponse("/?error=no_media" if username else "/?error=ig_failed")
+    except ig.RateLimitedError as e:
+        log.warning("instagram rate limited during sign-in: %s", e)
+        return RedirectResponse("/?error=rate_limited")
     except ig.IGError as e:
-        log.warning("instagram fetch failed: %s", e)
-        return RedirectResponse("/?error=no_page" if isinstance(e, ig.NoPageError) else "/?error=ig_failed")
-    summary = scoring.summarize_posts(followers, data["posts"], reach_28d=data["reach_28d"])
-    result = scoring.compute(summary, pending["category"], "instagram")
-    result.update(scoring.highlights(data["posts"]))
+        log.warning("instagram sign-in failed: %s", e)  # message holds Instagram's error text, never a token or URL
+        return RedirectResponse("/?error=ig_failed")
+    result = igsync.score(data, pending["category"])
     cid, key = db.save_creator(handle=username, claimed_handle=pending["handle"], category=pending["category"],
                                contact=pending["contact"], ref=pending["ref"], source="instagram",
                                verified=True, result=result)
+    try:
+        await igsync.connect(cid, token, expires_in, data)
+    except ig.IGError as e:  # the score card is saved; the insights tables fill on the first manual refresh
+        log.warning("first insights sync incomplete: %s", e)
     resp = RedirectResponse(f"/c/{cid}?k={key}")
     resp.delete_cookie("rc_state")
     return resp
@@ -251,7 +262,13 @@ def creator_view(row) -> dict:
         "handle_mismatch": bool(row["claimed_handle"] and row["claimed_handle"] != row["handle"]),
         "result": json.loads(row["result_json"]), "live": settings.LIVE,
         "matches": scoring.match_campaigns(json.loads(row["result_json"]), row["category"], db.list_campaigns(True)),
+        "ig": _ig_state(row["id"]),
     }
+
+
+def _ig_state(cid: str) -> dict:
+    a = db.get_ig_account(cid)
+    return {"connected": bool(a), "status": a["status"] if a else None}
 
 
 @app.get("/api/creators/{cid}")
@@ -260,6 +277,50 @@ def get_creator(cid: str, k: str = ""):
     if not row:
         raise ApiError("not_found", "This link isn't valid. Open the link you were given after signing up.", 404)
     return creator_view(row)
+
+
+def creator_from_header(cid: str, x_creator_key: str = Header(default="")):
+    """Instagram insights routes take the creator's private key in a header, so it never lands in access logs."""
+    row = db.get_creator(cid, x_creator_key)
+    if not row:
+        raise ApiError("not_found", "This link isn't valid. Open the link you were given after signing up.", 404)
+    return row
+
+
+@app.get("/api/creators/{cid}/instagram")
+def ig_overview(request: Request, cid: str, row=Depends(creator_from_header)):
+    limit(request, "ig_read", 240)
+    qp = request.query_params
+    return igsync.overview(cid, qp.get("from"), qp.get("to"))
+
+
+@app.post("/api/creators/{cid}/instagram/sync")
+async def ig_sync(request: Request, cid: str, row=Depends(creator_from_header)):
+    limit(request, "ig_sync", 20)
+    acct = db.get_ig_account(cid)
+    if not acct:
+        raise ApiError("not_connected", "Instagram isn't connected.", 409)
+    last = acct["last_synced_at"]
+    if last and (datetime.now(timezone.utc) - datetime.fromisoformat(last)).total_seconds() < 30:
+        raise ApiError("too_soon", "Just refreshed. Give it a few seconds.", 429)
+    try:
+        report = await igsync.refresh(cid, row["category"])
+    except ig.AuthExpiredError:
+        raise ApiError("reauth_required", "Instagram access expired or was removed. Please reconnect Instagram.", 401)
+    except ig.RateLimitedError:
+        raise ApiError("rate_limited", "Instagram is asking us to slow down. Try again in a few minutes.", 429)
+    except ig.IGError as e:
+        log.warning("manual sync failed for %s: %s", cid, e)
+        raise ApiError("sync_failed", "We couldn't refresh from Instagram just now. Try again shortly.", 502)
+    return {"ok": True, **report}
+
+
+@app.delete("/api/creators/{cid}/instagram")
+def ig_disconnect(cid: str, row=Depends(creator_from_header)):
+    """Removes the stored token and everything synced from Instagram. The valuation card stays, as self-reported."""
+    db.delete_ig_data(cid)
+    db.set_creator_source(cid, "self_reported", False)
+    return {"disconnected": True}
 
 
 @app.delete("/api/creators/{cid}")
@@ -271,6 +332,12 @@ def delete_creator(cid: str, k: str = ""):
 
 
 # ---------------------------------------------------------------- admin API
+
+@app.post("/api/admin/instagram/refresh-tokens", dependencies=[Depends(guard_admin)])
+async def admin_refresh_tokens():
+    """Call from a daily scheduled job (Render Cron). Extends every long-lived token that is close to expiry."""
+    return await igsync.refresh_expiring_tokens()
+
 
 @app.get("/api/admin/creators", dependencies=[Depends(guard_admin)])
 def admin_creators():

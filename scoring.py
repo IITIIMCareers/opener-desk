@@ -76,6 +76,11 @@ class Post:
     shares: int | None = None
     permalink: str | None = None
     thumb: str | None = None
+    media_id: str | None = None
+    product: str | None = None        # Instagram's media_product_type: FEED | REELS
+    like_count: int | None = None     # raw counts from the media object, used when insights omit them
+    comment_count: int | None = None
+    extra: dict | None = None         # every insight metric Instagram returned (watch time, total_interactions, ...)
 
     def interactions(self) -> int:
         return sum(v or 0 for v in (self.likes, self.comments, self.saves, self.shares))

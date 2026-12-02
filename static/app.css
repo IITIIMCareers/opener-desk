@@ -139,3 +139,23 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .meter.good .track i{background:var(--good)} .meter.mid .track i{background:var(--mid)} .meter.bad .track i{background:var(--bad-c)}
 .meter.good .val{color:var(--good)} .meter.mid .val{color:var(--mid)} .meter.bad .val{color:var(--bad-c)}
 .meter .val{font-weight:500}
+
+/* Instagram insights */
+.igctl{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:16px 0 8px}
+.igctl select,.igctl input[type=date],#igmetric,#igsort{font:inherit;font-size:13px;padding:8px 10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:0;min-height:40px}
+.igtiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.igtiles .tile{border:1px solid var(--line);padding:14px 14px 12px}
+.igtiles .lbl{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink2)}
+.igtiles .val{font:300 28px var(--display);letter-spacing:-.02em;margin:6px 0 4px}
+.delta{font-weight:500}.delta.good{color:var(--good)}.delta.mid{color:var(--mid)}.delta.bad{color:var(--bad-c)}.delta.none{color:var(--ink2);font-weight:400}
+svg.bars,svg.hist{width:100%;height:auto;display:block;margin:10px 0 4px;overflow:visible}
+svg.bars rect{fill:var(--ink)} svg.hist path{stroke:var(--ink);stroke-width:2} svg.bars text,svg.hist text{font:10px var(--body);fill:var(--ink2)}
+.demo{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:4px 28px}
+.tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line)}
+.igtable{border-collapse:collapse;width:100%;min-width:680px;font-size:13px}
+.igtable th{font-size:10px;letter-spacing:.14em;text-transform:uppercase;font-weight:500;text-align:right;padding:10px 12px;border-bottom:1px solid var(--ink);white-space:nowrap}
+.igtable td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.igtable th:first-child,.igtable td:first-child,.igtable th:nth-child(2),.igtable td:nth-child(2){text-align:left}
+@media (max-width:520px){.igtiles{grid-template-columns:1fr 1fr}.igtiles .val{font-size:24px}}
+/* Let wide content (the posts table) scroll inside its own box instead of stretching the page on phones */
+.dash>*,.dash .card,.tablewrap{min-width:0;max-width:100%}

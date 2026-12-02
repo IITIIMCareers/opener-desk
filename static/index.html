@@ -65,7 +65,8 @@ async function api(path, opts) {
 const ERRORS = {
   denied: "Instagram access wasn't granted. You can try again, or enter your numbers instead.",
   expired: 'That sign-in took too long. Please start again.',
-  no_page: "We couldn't find a Business or Creator Instagram account to read. Switch yours to Business or Creator (free, in Instagram under Settings, Account type and tools), then connect again. Or enter your numbers instead.",
+  no_media: "That account has no posts to read yet. Post a few, then connect again. Or enter your numbers instead.",
+  rate_limited: "Instagram asked us to slow down. Please try again in a few minutes.",
   ig_failed: "We couldn't read your Instagram data. It must be a Business or Creator account with at least a few posts. Switching is free in Instagram under Settings, Account type and tools. Or enter your numbers instead.",
 };
 
@@ -211,6 +212,125 @@ function showJoin() {
 
 /* ------------------------------------------------------------------ dashboard */
 
+/* ------------------------------------------------------------------ Instagram insights (dashboard section) */
+
+const IGM = [['reach', 'Reach'], ['views', 'Views'], ['accounts_engaged', 'Accounts engaged'], ['total_interactions', 'Interactions'],
+             ['likes', 'Likes'], ['comments', 'Comments'], ['shares', 'Shares'], ['saves', 'Saves']];
+const n0 = v => v == null ? 'n/a' : Number(v).toLocaleString('en-IN');
+const isoDay = dt => dt.toISOString().slice(0, 10);
+const dband = c => c == null ? 'none' : c >= 0.05 ? 'good' : c <= -0.05 ? 'bad' : 'mid';
+const watch = ms => ms == null ? 'n/a' : (ms / 1000).toFixed(1) + 's';
+const ago = iso => { if (!iso) return 'never'; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
+const kindLabel = k => ({ reel: 'Reel', post: 'Post', carousel: 'Carousel' }[k] || 'Post');
+
+function deltaHtml(c, days) {
+  if (c == null) return '<span class="delta none">no comparison yet</span>';
+  const w = c >= 0.05 ? 'Up' : c <= -0.05 ? 'Down' : 'Flat';
+  const arrow = c >= 0.05 ? '▲' : c <= -0.05 ? '▼' : '►';
+  return `<span class="delta ${dband(c)}">${arrow} ${w} ${Math.abs(c * 100).toFixed(0)}% <span class="mute">vs previous ${days} days</span></span>`;
+}
+
+function barsSvg(daily, key, label) {
+  const pts = daily.filter(d => d[key] != null);
+  if (!pts.length) return `<p class="small mute">No ${esc(label)} data for these dates.</p>`;
+  const W = 600, H = 120, max = Math.max(...pts.map(d => d[key]), 1), bw = Math.max(2, W / pts.length - 3);
+  return `<svg viewBox="0 0 ${W} ${H + 16}" class="bars" role="img" aria-label="Daily ${esc(label)}, ${pts.length} days with data">` +
+    pts.map((d, i) => { const h = Math.max(1, d[key] / max * H), x = i * (W / pts.length);
+      return `<rect x="${x.toFixed(1)}" y="${(H - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}"><title>${esc(d.day)}: ${n0(d[key])}</title></rect>`; }).join('') +
+    `<text x="0" y="${H + 13}">${esc(pts[0].day)}</text><text x="${W}" y="${H + 13}" text-anchor="end">${esc(pts[pts.length - 1].day)}</text></svg>`;
+}
+
+function historySvg(hist) {
+  const pts = hist.filter(h => h.followers_count != null);
+  if (pts.length < 2) return `<p class="small mute">Follower history builds up as you refresh over the coming days. ${pts.length ? 'First reading: ' + n0(pts[0].followers_count) + ' followers on ' + esc(pts[0].at.slice(0, 10)) + '.' : ''}</p>`;
+  const W = 600, H = 90, lo = Math.min(...pts.map(p => p.followers_count)), hi = Math.max(...pts.map(p => p.followers_count)), span = Math.max(1, hi - lo);
+  const xy = (p, i) => [i / (pts.length - 1) * W, H - (p.followers_count - lo) / span * (H - 8) - 4];
+  const d = pts.map((p, i) => (i ? 'L' : 'M') + xy(p, i).map(v => v.toFixed(1)).join(' ')).join(' ');
+  const change = pts[pts.length - 1].followers_count - pts[0].followers_count;
+  return `<svg viewBox="0 0 ${W} ${H + 16}" class="hist" role="img" aria-label="Follower count from ${n0(pts[0].followers_count)} to ${n0(pts[pts.length - 1].followers_count)}"><path d="${d}" fill="none"/>
+    <text x="0" y="${H + 13}">${esc(pts[0].at.slice(0, 10))} · ${n0(pts[0].followers_count)}</text><text x="${W}" y="${H + 13}" text-anchor="end">${esc(pts[pts.length - 1].at.slice(0, 10))} · ${n0(pts[pts.length - 1].followers_count)}</text></svg>
+    <p class="small"><span class="delta ${change > 0 ? 'good' : change < 0 ? 'bad' : 'mid'}">${change > 0 ? '▲ +' : change < 0 ? '▼ ' : '► '}${n0(change)} followers</span> <span class="mute">since ${esc(pts[0].at.slice(0, 10))}</span></p>`;
+}
+
+function demoHtml(demo, unavailable) {
+  const names = { gender: 'Gender', age: 'Age', country: 'Top countries', city: 'Top cities' };
+  const gl = { F: 'Women', M: 'Men', U: 'Not specified' };
+  const blocks = Object.keys(names).filter(k => (demo[k] || []).length).map(k => {
+    const rows = demo[k].slice(0, 5), tot = demo[k].reduce((a, r) => a + r.value, 0) || 1;
+    return `<div><h3 class="lbl" style="margin:14px 0 8px">${names[k]}</h3>${rows.map(r => {
+      const p = r.value / tot * 100;
+      return `<div class="meter"><div class="top"><span>${esc(k === 'gender' ? (gl[r.label] || r.label) : r.label)}</span><span>${p.toFixed(0)}%</span></div><div class="track" role="img" aria-label="${esc(r.label)} ${p.toFixed(0)} percent"><i style="width:${p.toFixed(1)}%"></i></div></div>`;
+    }).join('')}</div>`;
+  });
+  if (blocks.length) return `<div class="demo">${blocks.join('')}</div><p class="small mute">Share of your followers Instagram has demographic data for.</p>`;
+  return `<p class="small mute">${esc(unavailable.demographics_note || 'Instagram has not provided follower demographics for this account yet.')}</p>`;
+}
+
+async function loadInsights(id, key, dash, ui) {
+  ui = ui || { n: 28, from: '', to: '', metric: 'reach', sort: 'new' };
+  const body = $('#igbody');
+  const hdr = { 'X-Creator-Key': key };
+  const reconnect = `/join?ig=${encodeURIComponent(dash.handle)}&cat=${encodeURIComponent(dash.category)}`;
+  let from = ui.from, to = ui.to;
+  if (ui.n !== 'custom') { const end = new Date(Date.now() - 864e5), start = new Date(end.getTime() - (Number(ui.n) - 1) * 864e5); from = isoDay(start); to = isoDay(end); }
+  let d;
+  try { d = await api(`/api/creators/${encodeURIComponent(id)}/instagram?from=${from || ''}&to=${to || ''}`, { headers: hdr }); }
+  catch (e) { body.innerHTML = `<p class="note err" role="alert">${esc(e.message)}</p>`; return; }
+  if (!d.connected) { body.innerHTML = '<p class="mute">Instagram is not connected.</p>'; return; }
+  const a = d.account, r = d.range, un = d.unavailable || {};
+  const dead = a.status === 'reauth_required';
+  const media = d.media.slice().sort((x, y) => ui.sort === 'new' ? (y.posted_at > x.posted_at ? 1 : -1) : ((y[ui.sort] ?? -1) - (x[ui.sort] ?? -1)));
+  const unavail = [...(un.reel || []).map(m => 'Reels: ' + m), ...(un.feed || []).map(m => 'Posts: ' + m), ...(un.account || []).map(m => 'Account: ' + m)];
+  body.innerHTML = `
+    <div class="row sp" style="align-items:flex-start;gap:12px">
+      <div><strong style="font-size:18px">@${esc(a.username)}</strong> <span class="badge ok">${a.account_type === 'BUSINESS' ? 'Business' : 'Creator'}</span><br>
+        <span class="small mute">${n0(a.followers)} followers · ${n0(a.follows)} following · ${n0(a.media_count)} posts<br>Updated ${esc(ago(a.last_synced_at))}${a.token_expires_at ? ' · access renews automatically (valid to ' + esc(a.token_expires_at) + ')' : ''}</span></div>
+      <div class="row" style="gap:8px"><button class="btn" id="igrefresh" ${dead ? 'disabled' : ''}>Refresh</button><button class="btn danger" id="igdis">Disconnect</button></div>
+    </div>
+    <p id="igmsg" class="small" role="status" aria-live="polite" style="margin:10px 0 0"></p>
+    ${dead ? `<p class="note err" role="alert" style="margin-top:12px">Instagram access expired or was removed, so we can't refresh your numbers. <a href="${esc(reconnect)}">Reconnect Instagram</a></p>` : ''}
+    <div class="igctl">
+      <label class="small" for="igrange">Dates</label>
+      <select id="igrange"><option value="7">Last 7 days</option><option value="28">Last 28 days</option><option value="90">Last 90 days</option><option value="custom">Custom</option></select>
+      <span id="igcustom" class="${ui.n === 'custom' ? '' : 'hidden'}"><input type="date" id="igfrom" value="${esc(r.from)}" aria-label="From"> to <input type="date" id="igto" value="${esc(r.to)}" aria-label="To"></span>
+    </div>
+    <p class="small mute" style="margin:0 0 12px">${esc(r.from)} to ${esc(r.to)} (${r.days} days), compared with the ${r.days} days before. Days are UTC. Instagram data can lag up to 2 days, so the newest days may be incomplete.</p>
+    <div class="igtiles">${IGM.map(([k, l]) => { const m = d.metrics[k]; return `<div class="tile"><div class="lbl">${l}</div><div class="val">${n0(m.total)}</div>
+        ${m.total == null ? '<div class="small mute">Not available</div>' : `<div class="small">${deltaHtml(m.change, r.days)}</div><div class="small mute">${m.days_with_data} of ${r.days} days with data</div>`}</div>`; }).join('')}</div>
+    <h3 class="lbl" style="margin:22px 0 8px">Day by day</h3>
+    <select id="igmetric" aria-label="Metric to chart">${IGM.map(([k, l]) => `<option value="${k}" ${k === ui.metric ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    ${barsSvg(d.daily, ui.metric, (IGM.find(x => x[0] === ui.metric) || [0, ui.metric])[1])}
+    <h3 class="lbl" style="margin:22px 0 8px">Follower history</h3>${historySvg(d.history || [])}
+    <h3 class="lbl" style="margin:22px 0 4px">Audience</h3>${demoHtml(d.demographics || {}, un)}
+    <div class="row sp" style="margin:22px 0 8px;align-items:center"><h3 class="lbl" style="margin:0">Posts and Reels (${media.length})</h3>
+      <select id="igsort" aria-label="Sort posts"><option value="new">Newest</option><option value="views">Most views</option><option value="reach">Most reach</option><option value="interactions">Most interactions</option></select></div>
+    ${media.length ? `<div class="tablewrap"><table class="igtable"><thead><tr><th>Posted</th><th>Type</th><th>Views</th><th>Reach</th><th>Likes</th><th>Comments</th><th>Shares</th><th>Saves</th><th>Avg watch</th><th></th></tr></thead><tbody>
+      ${media.map(m => `<tr><td>${esc((m.posted_at || '').slice(0, 10))}</td><td>${kindLabel(m.kind)}</td><td>${n0(m.views)}</td><td>${n0(m.reach)}</td><td>${n0(m.likes)}</td><td>${n0(m.comments)}</td><td>${n0(m.shares)}</td><td>${n0(m.saves)}</td><td>${m.kind === 'reel' ? watch(m.avg_watch_ms) : '–'}</td><td>${m.permalink && /^https:\/\/(www\.)?instagram\.com\//.test(m.permalink) ? `<a href="${esc(m.permalink)}" target="_blank" rel="noopener noreferrer">View</a>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+      : '<p class="small mute">No posts in these dates.</p>'}
+    ${unavail.length ? `<p class="small mute" style="margin-top:16px"><strong>Not provided by Instagram for your account:</strong> ${unavail.map(esc).join(', ')}. We show "n/a" rather than guess.</p>` : ''}
+    <p class="small mute" style="margin-top:8px">We only read your numbers. Disconnecting deletes your stored Instagram access and synced data; you can also remove V Score in Instagram under Settings, Apps and websites.</p>`;
+
+  const rerender = (patch) => loadInsights(id, key, dash, { ...ui, ...patch });
+  $('#igrange').value = ui.n;
+  $('#igrange').addEventListener('change', e => { const v = e.target.value; if (v === 'custom') { $('#igcustom').classList.remove('hidden'); ui.n = 'custom'; ui.from = r.from; ui.to = r.to; } else rerender({ n: v }); });
+  for (const idn of ['igfrom', 'igto']) $('#' + idn).addEventListener('change', () => { const f = $('#igfrom').value, t = $('#igto').value; if (f && t && f <= t) rerender({ n: 'custom', from: f, to: t }); });
+  $('#igmetric').addEventListener('change', e => rerender({ metric: e.target.value }));
+  $('#igsort').value = ui.sort; $('#igsort').addEventListener('change', e => rerender({ sort: e.target.value }));
+  const say = (m, bad) => { const el = $('#igmsg'); el.textContent = m; el.style.color = bad ? 'var(--bad)' : ''; };
+  $('#igrefresh').addEventListener('click', async ev => {
+    const b = ev.currentTarget; b.disabled = true; say('Refreshing from Instagram…');
+    try {
+      const rep = await api(`/api/creators/${encodeURIComponent(id)}/instagram/sync`, { method: 'POST', headers: hdr });
+      await rerender({}); const m = $('#igmsg'); if (m) m.textContent = rep.rate_limited ? 'Refreshed, but Instagram limited some data. Try again later for the rest.' : 'Up to date.';
+    } catch (e) { if (e.code === 'reauth_required') await rerender({}); else { say(e.message, true); b.disabled = false; } }
+  });
+  $('#igdis').addEventListener('click', async () => {
+    if (!confirm('Disconnect Instagram? We delete your stored Instagram access and all synced insights. Your valuation card stays, marked as self-reported.')) return;
+    try { await api(`/api/creators/${encodeURIComponent(id)}/instagram`, { method: 'DELETE', headers: hdr }); showDashboard(id, key); }
+    catch (e) { say(e.message, true); }
+  });
+}
+
 const DELIVERABLES = [
   ['reel', 'Reel', 'One reel posted on your profile'],
   ['post', 'Photo or carousel post', ''],
@@ -251,6 +371,8 @@ async function showDashboard(id, key) {
       <ul class="rates">${DELIVERABLES.map(([k, n, s]) => `<li><span class="name">${n}${s ? `<span class="sub">${s}</span>` : ''}</span><span class="lead" aria-hidden="true"></span><span class="amt">${vp(R[k].low)} to ${vpl(R[k].high)}</span></li>`).join('')}</ul>
     </section>
 
+    ${d.ig && d.ig.connected ? '<section class="card" id="igsec" aria-labelledby="igh"><h2 id="igh">Instagram insights</h2><div id="igbody"><p class="mute"><span class="spin"></span></p></div></section>' : ''}
+
     <section class="card"><h2>Brand collabs for you</h2>
       ${(d.matches || []).length ? `<ul class="rates">${d.matches.map(m => `<li><span class="name">${esc(m.brand)}: ${esc(m.title)}<span class="sub">${esc(m.deliverable_label)}${m.brief ? ' · ' + esc(m.brief) : ''}</span></span><span class="lead" aria-hidden="true"></span><span class="amt">${vp(m.payout_low)} to ${vpl(m.payout_high)}</span></li>`).join('')}</ul>
       <p class="small mute">Estimated payout, in V Points, for your V Score, capped at the brand's budget. We confirm every deal with you before anything goes ahead.</p>`
@@ -276,6 +398,8 @@ async function showDashboard(id, key) {
       </div>
     </section>
   </div>`;
+
+  if (d.ig && d.ig.connected) loadInsights(id, key, d);
 
   // The one animated moment: the valuation counts up.
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {

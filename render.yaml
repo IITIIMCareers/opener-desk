@@ -1,5 +1,5 @@
-# Free plan: signups are wiped on every restart/redeploy (fine for testing).
-# For real creators switch to plan: starter and add the disk block below.
+# Free plan: the database (signups AND stored Instagram tokens) is wiped on every restart/redeploy. Fine for testing only.
+# For real creators switch to plan: starter and add the disk block below, or connected creators must reconnect after each deploy.
 services:
   - type: web
     name: opener-desk
@@ -14,13 +14,11 @@ services:
         sync: false
       - key: IG_LOGIN_APP_SECRET
         sync: false
+      - key: IG_REDIRECT_URI
+        value: https://opener-desk.onrender.com/auth/instagram/callback
+      - key: TOKEN_ENCRYPTION_KEY
+        generateValue: true
       - key: ANTHROPIC_API_KEY
-        sync: false
-      - key: FB_APP_ID
-        value: "1856440865682318"
-      - key: FB_CONFIG_ID
-        value: "953235191059744"
-      - key: FB_APP_SECRET
         sync: false
       - key: ADMIN_KEY
         sync: false
@@ -32,3 +30,13 @@ services:
     #   name: cadre-data
     #   mountPath: /var/data
     # (also set DATABASE_PATH=/var/data/cadre.db)
+
+# Optional daily job that keeps every creator's 60-day Instagram token alive (Render Cron Jobs are a paid service):
+#  - type: cron
+#    name: opener-desk-token-refresh
+#    runtime: python
+#    schedule: "17 3 * * *"
+#    buildCommand: "true"
+#    startCommand: curl -fsS -X POST -H "X-Admin-Key: $ADMIN_KEY" "$BASE_URL/api/admin/instagram/refresh-tokens"
+#    envVars: [ADMIN_KEY (sync: false), BASE_URL]
+# Without it, tokens are still refreshed whenever a creator opens their dashboard and presses Refresh.

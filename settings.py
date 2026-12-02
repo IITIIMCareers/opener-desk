@@ -13,23 +13,19 @@ def _flag(name: str) -> bool:
 APP_NAME = os.getenv("APP_NAME") or "Cadre"
 BASE_URL = (os.getenv("BASE_URL") or "http://localhost:8000").rstrip("/")
 
-# Instagram API with Instagram Login (Meta app dashboard > Instagram > API setup with Instagram login)
-# Newer Meta apps use "Unified login" (Facebook Login for Business). Use the main App ID/secret from
-# App settings > Basic. IG_APP_ID / IG_APP_SECRET are still accepted as older names.
-IG_APP_ID = os.getenv("FB_APP_ID") or os.getenv("IG_APP_ID", "")
-IG_APP_SECRET = os.getenv("FB_APP_SECRET") or os.getenv("IG_APP_SECRET", "")
-FB_CONFIG_ID = os.getenv("FB_CONFIG_ID", "")
-IG_API_VERSION = os.getenv("IG_API_VERSION") or "v25.0"
-REDIRECT_URI = BASE_URL + "/auth/instagram/callback"
-FB_LIVE = bool(IG_APP_ID and IG_APP_SECRET)
-
-# Preferred: Instagram API with Instagram Login. Creators sign in with Instagram itself, so no Facebook Page is
-# needed. Use the *Instagram app* ID and secret (Meta dashboard > Instagram > API setup with Instagram login).
+# Instagram API with Instagram Login (https://graph.instagram.com). Creators sign in with Instagram itself:
+# no Facebook Login and no Facebook Page. Use the *Instagram app* ID and secret from the Meta dashboard
+# (App Dashboard > Instagram > API setup with Instagram login > Business login settings).
 IG_LOGIN_APP_ID = os.getenv("IG_LOGIN_APP_ID", "")
 IG_LOGIN_APP_SECRET = os.getenv("IG_LOGIN_APP_SECRET", "")
-IG_LOGIN = bool(IG_LOGIN_APP_ID and IG_LOGIN_APP_SECRET)
+IG_API_VERSION = os.getenv("IG_API_VERSION") or "v27.0"
+# Must match one of the OAuth redirect URIs registered in the dashboard, character for character.
+REDIRECT_URI = os.getenv("IG_REDIRECT_URI") or (BASE_URL + "/auth/instagram/callback")
+LIVE = bool(IG_LOGIN_APP_ID and IG_LOGIN_APP_SECRET)
 
-LIVE = IG_LOGIN or FB_LIVE
+# Instagram access tokens are stored encrypted. Any long random string works (Render can generate one);
+# changing it later makes stored tokens unreadable, so creators would have to reconnect.
+TOKEN_ENCRYPTION_KEY = os.getenv("TOKEN_ENCRYPTION_KEY", "")
 
 # Optional: lets the confirm step show the public name / followers / photo for a handle.
 # Needs one of YOUR OWN professional accounts connected to the app.

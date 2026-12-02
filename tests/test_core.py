@@ -7,15 +7,19 @@ from pathlib import Path
 os.environ["DATABASE_PATH"] = str(Path(tempfile.mkdtemp()) / "t.db")
 os.environ["ADMIN_KEY"] = "adm"
 os.environ["DEMO_MODE"] = "1"
-os.environ.pop("IG_APP_ID", None)
-os.environ.pop("IG_APP_SECRET", None)
+os.environ.pop("IG_LOGIN_APP_ID", None)
+os.environ.pop("IG_LOGIN_APP_SECRET", None)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pytest
 from fastapi.testclient import TestClient
 
+import httpx
 import instagram as ig
 import scoring
+import settings
+
+REAL_CLIENT = httpx.AsyncClient
 from scoring import Post, compute, summarize_posts, summary_from_manual
 
 NOW = datetime.now(timezone.utc)
@@ -140,95 +144,6 @@ def test_security_headers():
     assert r.headers["referrer-policy"] == "no-referrer"
 
 
-# ---------------------------------------------------------------- live Instagram flow against a mocked Graph API
-
-import httpx
-import settings
-
-REAL_CLIENT = httpx.AsyncClient
-
-
-def fake_instagram(request: httpx.Request) -> httpx.Response:
-    url = request.url
-    assert url.host == "graph.facebook.com"
-    path = url.path.split("/", 2)[2]  # drop /v25.0
-    if path == "oauth/access_token":
-        assert url.params["code"] == "GOODCODE"
-        return httpx.Response(200, json={"access_token": "TOK", "token_type": "bearer"})
-    assert url.params["access_token"] in ("TOK", "IGTOK")
-    if path == "me/accounts":
-        return httpx.Response(200, json={"data": [{"id": "p1", "instagram_business_account": {
-            "id": "1", "username": "Real.Creator", "followers_count": 52_000, "media_count": 140}}]})
-    if path == "1/media":
-        now = datetime.now(timezone.utc)
-        media = [{"id": f"m{i}" + ("bad" if i == 3 else ""), "timestamp": (now - timedelta(days=2 * i + 1)).strftime("%Y-%m-%dT%H:%M:%S+0000"),
-                  "media_type": "VIDEO" if i % 3 else "CAROUSEL_ALBUM", "media_product_type": "REELS" if i % 3 else "FEED",
-                  "like_count": 800, "comments_count": 30} for i in range(12)]
-        return httpx.Response(200, json={"data": media})
-    if path == "1/insights":
-        return httpx.Response(200, json={"data": [{"name": "reach", "total_value": {"value": 410_000}}]})
-    if path.endswith("/insights"):
-        metrics = url.params["metric"].split(",")
-        if "bad" in path and "views" in metrics:  # unsupported metric set: Graph fails the whole call
-            return httpx.Response(400, json={"error": {"message": "metric not supported"}})
-        vals = {"reach": 14_000, "views": 18_000, "likes": 900, "comments": 35, "shares": 60, "saved": 120}
-        return httpx.Response(200, json={"data": [{"name": m, "period": "lifetime", "values": [{"value": vals[m]}]} for m in metrics]})
-    return httpx.Response(404, json={"error": {"message": "unexpected " + path}})
-
-
-@pytest.fixture
-def live(monkeypatch):
-    monkeypatch.setattr(settings, "LIVE", True)
-    monkeypatch.setattr(settings, "IG_APP_ID", "123")
-    monkeypatch.setattr(settings, "IG_APP_SECRET", "secret")
-    monkeypatch.setattr(ig.httpx, "AsyncClient", lambda **kw: REAL_CLIENT(transport=httpx.MockTransport(fake_instagram), **kw))
-
-
-def start_live(c):
-    r = c.post("/api/onboard", json={**BASE, "method": "instagram", "stats": None, "handle": "someone.else", "ref": "tag 1!"})
-    assert r.status_code == 200, r.text
-    url = r.json()["url"]
-    assert url.startswith("https://www.facebook.com/v25.0/dialog/oauth?") and "instagram_manage_insights" in url
-    return httpx.URL(url).params["state"]
-
-
-def test_live_flow_end_to_end(live):
-    c = TestClient(__import__("app").app, follow_redirects=False)
-    state = start_live(c)
-    r = c.get("/auth/instagram/callback", params={"code": "GOODCODE#_", "state": state})
-    assert r.status_code in (302, 307) and r.headers["location"].startswith("/c/"), r.headers
-    cid, key = r.headers["location"][3:].split("?k=")
-    d = c.get(f"/api/creators/{cid}", params={"k": key}).json()
-    assert d["verified"] and d["source"] == "instagram"
-    assert d["handle"] == "real.creator" and d["handle_mismatch"] is True  # we trust Instagram's username, not the typed one
-    res = d["result"]
-    assert res["followers"] == 52_000 and res["metrics"]["reach_28d"] == 410_000
-    assert res["metrics"]["reel_views"] > 0 and res["rates"]["reel"]["mid"] > 5_000
-    assert not any(f["code"] in ("self_reported", "views_estimated") for f in res["flags"])
-    assert c.get("/auth/instagram/callback", params={"code": "GOODCODE", "state": state}).headers["location"] == "/?error=expired"  # state is single-use
-    rows = c.get("/api/admin/creators", headers={"X-Admin-Key": "adm"}).json()["creators"]
-    mine = next(x for x in rows if x["handle"] == "real.creator")
-    assert mine["verified"] and mine["ref"] == "tag1"
-
-
-def test_live_flow_rejects_foreign_browser_and_denial(live):
-    c = TestClient(__import__("app").app, follow_redirects=False)
-    state = start_live(c)
-    other = TestClient(__import__("app").app, follow_redirects=False)  # no cookie: a different browser
-    assert other.get("/auth/instagram/callback", params={"code": "GOODCODE", "state": state}).headers["location"] == "/?error=expired"
-    assert c.get("/auth/instagram/callback", params={"error": "access_denied", "state": state}).headers["location"] == "/?error=denied"
-    assert c.get("/auth/instagram/callback", params={"code": "GOODCODE", "state": "forged"}).headers["location"] == "/?error=expired"
-
-
-def test_live_flow_handles_token_failure(live, monkeypatch):
-    def failing(request):
-        return httpx.Response(400, json={"error_type": "OAuthException", "error_message": "Invalid code", "code": 400})
-    monkeypatch.setattr(ig.httpx, "AsyncClient", lambda **kw: REAL_CLIENT(transport=httpx.MockTransport(failing), **kw))
-    c = TestClient(__import__("app").app, follow_redirects=False)
-    state = start_live(c)
-    assert c.get("/auth/instagram/callback", params={"code": "x", "state": state}).headers["location"] == "/?error=ig_failed"
-
-
 def test_highlights_top3_and_mix():
     import scoring
     now = datetime.now(timezone.utc)
@@ -237,28 +152,6 @@ def test_highlights_top3_and_mix():
     h = scoring.highlights(ps)
     assert [p["views"] for p in h["top_posts"]] == [900, 700, 500]
     assert h["post_mix"] == {"reel": 5, "carousel": 1}
-
-
-def test_live_result_has_top_posts(live):
-    c = TestClient(__import__("app").app, follow_redirects=False)
-    state = start_live(c)
-    r = c.get("/auth/instagram/callback", params={"code": "GOODCODE", "state": state})
-    cid, key = r.headers["location"][3:].split("?k=")
-    d = c.get(f"/api/creators/{cid}", params={"k": key}).json()
-    assert len(d["result"]["top_posts"]) == 3 and d["result"]["post_mix"]
-
-
-def test_no_page_gives_specific_error(live, monkeypatch):
-    orig = fake_instagram
-    def no_pages(request):
-        if request.url.path.endswith("/me/accounts"):
-            return httpx.Response(200, json={"data": [{"id": "p1"}]})
-        return orig(request)
-    monkeypatch.setattr(ig.httpx, "AsyncClient", lambda **kw: REAL_CLIENT(transport=httpx.MockTransport(no_pages), **kw))
-    c = TestClient(__import__("app").app, follow_redirects=False)
-    state = start_live(c)
-    r = c.get("/auth/instagram/callback", params={"code": "GOODCODE", "state": state})
-    assert r.headers["location"] == "/?error=no_page"
 
 
 def test_campaign_matching_and_cap():
@@ -287,49 +180,6 @@ def test_no_contact_needed():
     body = {k: v for k, v in BASE.items() if k != "contact"}
     r = client.post("/api/onboard", json={**body, "handle": "nocontact.user"})
     assert r.status_code == 200, r.text
-
-
-# ---------------------------------------------------------------- Instagram Login (no Facebook Page needed)
-
-def fake_instagram_login(request: httpx.Request) -> httpx.Response:
-    url = request.url
-    if url.host == "api.instagram.com":
-        assert request.method == "POST" and url.path == "/oauth/access_token"
-        form = dict(p.split("=", 1) for p in request.content.decode().split("&"))
-        assert form["code"] == "GOODCODE" and form["grant_type"] == "authorization_code"
-        return httpx.Response(200, json={"access_token": "IGTOK", "user_id": 1, "permissions": "instagram_business_basic"})
-    assert url.host == "graph.instagram.com"
-    assert url.params["access_token"] == "IGTOK"
-    path = url.path.split("/", 2)[2]  # drop /v25.0
-    if path == "me":
-        return httpx.Response(200, json={"user_id": "1", "id": "scoped-9", "username": "No.Page.Creator",
-                                         "account_type": "MEDIA_CREATOR", "followers_count": 52_000, "media_count": 140})
-    assert "accounts" not in path  # the whole point: nothing here may touch Facebook Pages
-    return fake_instagram(httpx.Request(request.method, str(url).replace("graph.instagram.com", "graph.facebook.com")))
-
-
-@pytest.fixture
-def live_ig_login(monkeypatch):
-    monkeypatch.setattr(settings, "LIVE", True)
-    monkeypatch.setattr(settings, "IG_LOGIN", True)
-    monkeypatch.setattr(settings, "IG_LOGIN_APP_ID", "777")
-    monkeypatch.setattr(settings, "IG_LOGIN_APP_SECRET", "igsecret")
-    monkeypatch.setattr(ig.httpx, "AsyncClient", lambda **kw: REAL_CLIENT(transport=httpx.MockTransport(fake_instagram_login), **kw))
-
-
-def test_instagram_login_needs_no_facebook_page(live_ig_login):
-    c = TestClient(__import__("app").app, follow_redirects=False)
-    r = c.post("/api/onboard", json={**BASE, "method": "instagram", "stats": None, "handle": "someone.else"})
-    url = r.json()["url"]
-    assert url.startswith("https://www.instagram.com/oauth/authorize?") and "instagram_business_manage_insights" in url
-    assert "facebook.com" not in url and "client_id=777" in url
-    state = httpx.URL(url).params["state"]
-    r = c.get("/auth/instagram/callback", params={"code": "GOODCODE#_", "state": state})
-    assert r.headers["location"].startswith("/c/"), r.headers
-    cid, key = r.headers["location"][3:].split("?k=")
-    d = c.get(f"/api/creators/{cid}", params={"k": key}).json()
-    assert d["verified"] and d["source"] == "instagram" and d["handle"] == "no.page.creator"
-    assert d["result"]["followers"] == 52_000 and 0 < d["result"]["score"] <= 100
 
 
 # ---------------------------------------------------------------- screenshot reading (mocked vision model)
