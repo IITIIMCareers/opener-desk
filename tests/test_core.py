@@ -259,3 +259,25 @@ def test_no_page_gives_specific_error(live, monkeypatch):
     state = start_live(c)
     r = c.get("/auth/instagram/callback", params={"code": "GOODCODE", "state": state})
     assert r.headers["location"] == "/?error=no_page"
+
+
+def test_campaign_matching_and_cap():
+    import scoring
+    res = {"followers": 20_000, "score": 60, "rates": {"reel": {"low": 2000, "mid": 3000, "high": 4000}}}
+    C = lambda **k: {"id": "x", "brand": "B", "title": "T", "brief": "", "category": "any", "deliverable": "reel",
+                     "budget": 3000, "min_followers": 0, "min_score": 0, **k}
+    m = scoring.match_campaigns(res, "beauty", [C(), C(category="tech"), C(min_followers=50_000), C(min_score=70), C(category="beauty", budget=9999)])
+    assert len(m) == 2 and m[0]["payout_high"] == 4000 and m[1]["payout_high"] == 3000 and m[1]["capped"]
+
+
+def test_admin_campaign_flow(monkeypatch):
+    monkeypatch.setattr(settings, "ADMIN_KEY", "adm")
+    c = TestClient(__import__("app").app)
+    H = {"X-Admin-Key": "adm"}
+    assert c.post("/api/admin/campaigns", json={"brand": "Glow", "title": "Serum launch", "budget": 5000}).status_code == 401
+    r = c.post("/api/admin/campaigns", headers=H, json={"brand": "Glow", "title": "Serum launch", "category": "beauty", "budget": 5000})
+    assert r.status_code == 200
+    r2 = c.post("/api/onboard", json={**BASE, "handle": "campaign.test", "category": "beauty"})
+    d = c.get(r2.json()["url"].replace("/c/", "/api/creators/").replace("?k=", "?k=")).json()
+    assert d["matches"] and d["matches"][0]["brand"] == "Glow"
+    c.delete(f"/api/admin/campaigns/{r.json()['id']}", headers=H)

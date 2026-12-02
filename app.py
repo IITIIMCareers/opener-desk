@@ -231,6 +231,7 @@ def creator_view(row) -> dict:
         "created_at": row["created_at"], "updated_at": row["updated_at"],
         "handle_mismatch": bool(row["claimed_handle"] and row["claimed_handle"] != row["handle"]),
         "result": json.loads(row["result_json"]), "live": settings.LIVE,
+        "matches": scoring.match_campaigns(json.loads(row["result_json"]), row["category"], db.list_campaigns(True)),
     }
 
 
@@ -268,6 +269,46 @@ def admin_creators():
             "top_posts": r.get("top_posts") or [],
         })
     return {"creators": out}
+
+
+class CampaignIn(BaseModel):
+    brand: str = Field(min_length=1, max_length=80)
+    title: str = Field(min_length=1, max_length=120)
+    brief: str = Field(default="", max_length=600)
+    category: str = "any"
+    deliverable: Literal["reel", "post", "story", "bundle", "ugc"] = "reel"
+    budget: int = Field(gt=0, le=10_000_000)
+    min_followers: int = Field(default=0, ge=0)
+    min_score: int = Field(default=0, ge=0, le=100)
+
+
+@app.get("/api/admin/campaigns", dependencies=[Depends(guard_admin)])
+def admin_campaigns():
+    return {"campaigns": [dict(r) for r in db.list_campaigns()]}
+
+
+@app.post("/api/admin/campaigns", dependencies=[Depends(guard_admin)])
+def admin_add_campaign(body: CampaignIn):
+    if body.category != "any" and body.category not in scoring.CATEGORIES:
+        raise ApiError("bad_category", "Unknown category.")
+    return {"id": db.add_campaign(**body.model_dump())}
+
+
+@app.post("/api/admin/campaigns/{cid}/toggle", dependencies=[Depends(guard_admin)])
+def admin_toggle_campaign(cid: str, active: bool):
+    db.set_campaign_active(cid, active)
+    return {"ok": True}
+
+
+@app.delete("/api/admin/campaigns/{cid}", dependencies=[Depends(guard_admin)])
+def admin_delete_campaign(cid: str):
+    db.delete_campaign(cid)
+    return {"ok": True}
+
+
+@app.get("/admin/campaigns")
+def admin_campaigns_page():
+    return page("campaigns.html")
 
 
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")

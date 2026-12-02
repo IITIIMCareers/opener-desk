@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS creators (
   handle TEXT UNIQUE, claimed_handle TEXT, category TEXT, contact TEXT, ref TEXT,
   source TEXT, verified INTEGER, key_hash TEXT, followers INTEGER, score INTEGER,
   consent_at TEXT, result_json TEXT);
+CREATE TABLE IF NOT EXISTS campaigns (
+  id TEXT PRIMARY KEY, created_at TEXT, brand TEXT, title TEXT, brief TEXT, category TEXT,
+  deliverable TEXT, budget INTEGER, min_followers INTEGER, min_score INTEGER, active INTEGER);
 CREATE TABLE IF NOT EXISTS pending (
   state TEXT PRIMARY KEY, created REAL, handle TEXT, category TEXT, contact TEXT, ref TEXT);
 """
@@ -99,3 +102,27 @@ def delete_creator(cid: str) -> None:
 def list_creators():
     with conn() as c:
         return c.execute("SELECT * FROM creators ORDER BY score DESC, followers DESC").fetchall()
+
+
+def add_campaign(*, brand, title, brief, category, deliverable, budget, min_followers, min_score) -> str:
+    cid = secrets.token_urlsafe(6)
+    with conn() as c:
+        c.execute("INSERT INTO campaigns VALUES (?,?,?,?,?,?,?,?,?,?,1)",
+                  (cid, _now(), brand, title, brief, category, deliverable, budget, min_followers, min_score))
+    return cid
+
+
+def list_campaigns(active_only: bool = False):
+    with conn() as c:
+        q = "SELECT * FROM campaigns" + (" WHERE active=1" if active_only else "") + " ORDER BY created_at DESC"
+        return c.execute(q).fetchall()
+
+
+def set_campaign_active(cid: str, active: bool) -> None:
+    with conn() as c:
+        c.execute("UPDATE campaigns SET active=? WHERE id=?", (int(active), cid))
+
+
+def delete_campaign(cid: str) -> None:
+    with conn() as c:
+        c.execute("DELETE FROM campaigns WHERE id=?", (cid,))

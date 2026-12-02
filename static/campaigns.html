@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Campaigns · admin</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Unbounded:wght@600;700&display=swap">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="shell wide">
+  <header class="bar"><a class="logo" href="/admin">Creators</a><a class="small" href="/admin/campaigns">Campaigns</a></header>
+  <main id="app"></main>
+</div>
+<script>
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const inr = n => '₹' + Math.round(n).toLocaleString('en-IN');
+const CATS = {any:'Any category',fashion:'Fashion & style',beauty:'Beauty & skincare',food:'Food & cooking',fitness:'Fitness & health',tech:'Tech & gadgets',finance:'Finance & business',travel:'Travel',lifestyle:'Lifestyle & vlogs',parenting:'Parenting & family',home:'Home & decor',education:'Education & careers',gaming:'Gaming',comedy:'Comedy & entertainment',other:'Something else'};
+const DELS = {reel:'Reel',post:'Feed post',story:'Story set',bundle:'Reel + stories bundle',ugc:'UGC video'};
+const key = () => sessionStorage.getItem('adminKey');
+const H = () => ({'X-Admin-Key': key(), 'Content-Type': 'application/json'});
+
+function login(msg) {
+  $('#app').innerHTML = `<form class="card stack" id="f" style="max-width:420px"><h2>Admin key</h2>${msg ? `<p class="note err">${esc(msg)}</p>` : ''}
+    <div><label for="k">Key</label><input id="k" type="password"></div><button class="btn pri">Open</button></form>`;
+  $('#f').addEventListener('submit', e => { e.preventDefault(); sessionStorage.setItem('adminKey', $('#k').value); load(); });
+}
+
+async function load() {
+  if (!key()) return login();
+  const r = await fetch('/api/admin/campaigns', { headers: H() });
+  const j = await r.json();
+  if (!r.ok) { sessionStorage.removeItem('adminKey'); return login(j.message || 'Could not open admin.'); }
+  draw(j.campaigns);
+}
+
+function draw(list) {
+  $('#app').innerHTML = `<section class="card stack"><h2>New campaign</h2>
+    <p class="small mute">Creators who match see it on their V Score page with an estimated payout, capped at your budget per creator.</p>
+    <form id="nf" class="stack">
+      <div><label>Brand</label><input name="brand" required maxlength="80"></div>
+      <div><label>Campaign title</label><input name="title" required maxlength="120"></div>
+      <div><label>Short brief</label><input name="brief" maxlength="600"></div>
+      <div><label>Category</label><select name="category">${Object.entries(CATS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+      <div><label>Deliverable</label><select name="deliverable">${Object.entries(DELS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+      <div><label>Budget per creator (INR)</label><input name="budget" type="number" min="1" required></div>
+      <div><label>Minimum followers</label><input name="min_followers" type="number" min="0" value="0"></div>
+      <div><label>Minimum V Score (0 to 100)</label><input name="min_score" type="number" min="0" max="100" value="0"></div>
+      <button class="btn pri">Add campaign</button></form></section>
+    <section class="card"><h2>Campaigns (${list.length})</h2>
+    ${list.length ? `<table class="tbl"><tr><th>Brand</th><th>Title</th><th>Category</th><th>Deliverable</th><th>Budget</th><th>Min followers</th><th>Min V</th><th></th></tr>
+    ${list.map(c => `<tr><td>${esc(c.brand)}</td><td>${esc(c.title)}</td><td>${esc(CATS[c.category] || c.category)}</td><td>${esc(DELS[c.deliverable])}</td><td>${inr(c.budget)}</td><td>${c.min_followers.toLocaleString('en-IN')}</td><td>${c.min_score}</td>
+      <td><button class="btn" data-t="${esc(c.id)}" data-a="${c.active ? 0 : 1}">${c.active ? 'Pause' : 'Resume'}</button> <button class="btn" data-d="${esc(c.id)}">Delete</button></td></tr>`).join('')}</table>` : '<p class="mute">No campaigns yet.</p>'}</section>`;
+  $('#nf').addEventListener('submit', async e => {
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+    for (const k of ['budget', 'min_followers', 'min_score']) f[k] = Number(f[k]);
+    const r = await fetch('/api/admin/campaigns', { method: 'POST', headers: H(), body: JSON.stringify(f) });
+    if (!r.ok) return alert((await r.json()).message || 'Could not save');
+    load();
+  });
+  document.querySelectorAll('[data-t]').forEach(b => b.onclick = async () => { await fetch(`/api/admin/campaigns/${b.dataset.t}/toggle?active=${b.dataset.a === '1'}`, { method: 'POST', headers: H() }); load(); });
+  document.querySelectorAll('[data-d]').forEach(b => b.onclick = async () => { if (confirm('Delete this campaign?')) { await fetch(`/api/admin/campaigns/${b.dataset.d}`, { method: 'DELETE', headers: H() }); load(); } });
+}
+load();
+</script>
+</body>
+</html>

@@ -213,6 +213,12 @@ async function showDashboard(id, key) {
       <ul class="rates">${DELIVERABLES.map(([k, n, s]) => `<li><span class="name">${n}${s ? `<span class="sub">${s}</span>` : ''}</span><span class="lead" aria-hidden="true"></span><span class="amt">${inr(R[k].low)} to ${inr(R[k].high)}</span></li>`).join('')}</ul>
     </section>
 
+    <section class="card"><h2>Brand collabs for you</h2>
+      ${(d.matches || []).length ? `<ul class="rates">${d.matches.map(m => `<li><span class="name">${esc(m.brand)}: ${esc(m.title)}<span class="sub">${esc(m.deliverable_label)}${m.brief ? ' · ' + esc(m.brief) : ''}</span></span><span class="lead" aria-hidden="true"></span><span class="amt">${inr(m.payout_low)} to ${inr(m.payout_high)}</span></li>`).join('')}</ul>
+      <p class="small mute">Estimated payout for your V Score, capped at the brand's budget. We confirm every deal with you before anything goes ahead.</p>`
+      : `<p style="margin-top:8px">No open campaigns match your profile right now. We add new brands regularly and will message you when one fits.</p>`}
+    </section>
+
     <section class="card"><h2>What shapes your rate</h2>
       <div class="meters">${r.components.map(c => `<div class="meter"><div class="top"><span>${esc(c.label)}</span><span>${c.score}/100</span></div>
         <div class="track" role="img" aria-label="${esc(c.label)} ${c.score} out of 100"><i style="width:${c.score}%"></i></div><p class="small mute">${esc(c.detail)}</p></div>`).join('')}</div>

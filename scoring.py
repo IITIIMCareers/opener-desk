@@ -285,3 +285,26 @@ def compute(summary: dict, category: str, source: str) -> dict:
             "reach_28d": summary.get("reach_28d"),
         },
     }
+
+
+DELIVERABLE_LABELS = {"reel": "Instagram reel", "post": "Feed post", "story": "Story set", "bundle": "Reel + stories bundle",
+                      "ugc": "UGC video (no posting)"}
+
+
+def match_campaigns(result: dict, category: str, campaigns) -> list[dict]:
+    """Open campaigns this creator qualifies for, with an estimated payout capped at the brand's budget."""
+    out = []
+    for c in campaigns:
+        if c["category"] not in ("any", category):
+            continue
+        if result["followers"] < (c["min_followers"] or 0) or result["score"] < (c["min_score"] or 0):
+            continue
+        r = result["rates"].get(c["deliverable"])
+        if not r:
+            continue
+        cap = int(c["budget"])
+        low, high = min(r["low"], cap), min(r["high"], cap)
+        out.append({"id": c["id"], "brand": c["brand"], "title": c["title"], "brief": c["brief"],
+                    "deliverable": c["deliverable"], "deliverable_label": DELIVERABLE_LABELS.get(c["deliverable"], c["deliverable"]),
+                    "payout_low": low, "payout_high": high, "capped": r["high"] > cap})
+    return sorted(out, key=lambda m: m["payout_high"], reverse=True)

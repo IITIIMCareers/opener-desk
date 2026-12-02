@@ -100,3 +100,11 @@ outgrow one server (`db.py` is the only file to change).
 Brand-side listing and matching, deal and contract tracking, payouts (and the TDS/GST handling that goes
 with them), scheduled re-scoring, audience demographics, and deeper fake-follower detection. The admin
 flags (`low_engagement`, `views_above_followers`, `inactive`, ...) are heuristics, not proof.
+
+
+## Brand campaigns and payouts
+
+Open `/admin/campaigns` (same admin key) to add campaigns: brand, category, deliverable, budget per creator,
+minimum followers and minimum V Score. Every creator's V Score page then shows the open campaigns they
+qualify for, with an estimated payout (their rate for that deliverable, capped at your budget). New campaigns
+appear for existing creators automatically.
