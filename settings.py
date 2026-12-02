@@ -21,7 +21,15 @@ IG_APP_SECRET = os.getenv("FB_APP_SECRET") or os.getenv("IG_APP_SECRET", "")
 FB_CONFIG_ID = os.getenv("FB_CONFIG_ID", "")
 IG_API_VERSION = os.getenv("IG_API_VERSION") or "v25.0"
 REDIRECT_URI = BASE_URL + "/auth/instagram/callback"
-LIVE = bool(IG_APP_ID and IG_APP_SECRET)
+FB_LIVE = bool(IG_APP_ID and IG_APP_SECRET)
+
+# Preferred: Instagram API with Instagram Login. Creators sign in with Instagram itself, so no Facebook Page is
+# needed. Use the *Instagram app* ID and secret (Meta dashboard > Instagram > API setup with Instagram login).
+IG_LOGIN_APP_ID = os.getenv("IG_LOGIN_APP_ID", "")
+IG_LOGIN_APP_SECRET = os.getenv("IG_LOGIN_APP_SECRET", "")
+IG_LOGIN = bool(IG_LOGIN_APP_ID and IG_LOGIN_APP_SECRET)
+
+LIVE = IG_LOGIN or FB_LIVE
 
 # Optional: lets the confirm step show the public name / followers / photo for a handle.
 # Needs one of YOUR OWN professional accounts connected to the app.

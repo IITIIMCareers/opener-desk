@@ -65,7 +65,7 @@ async function api(path, opts) {
 const ERRORS = {
   denied: "Instagram access wasn't granted. You can try again, or enter your numbers instead.",
   expired: 'That sign-in took too long. Please start again.',
-  no_page: "We signed you in, but Facebook did not share a Page with a linked Instagram account. Link your Instagram to a Facebook Page (Instagram: Settings, Account type and tools, or Facebook Page settings: Linked accounts), make sure it is a Business or Creator account, then connect again and tick your Page and Instagram account when Facebook asks which to share.",
+  no_page: "We couldn't find a Business or Creator Instagram account to read. Switch yours to Business or Creator (free, in Instagram under Settings, Account type and tools), then connect again. Or enter your numbers instead.",
   ig_failed: "We couldn't read your Instagram data. It must be a Business or Creator account with at least a few posts. Switching is free in Instagram under Settings, Account type and tools. Or enter your numbers instead.",
 };
 
@@ -82,7 +82,7 @@ function showJoin() {
       <p class="lead">Confirm your account once. We work out a fair valuation from your real views and reach, pitch you to brands, and pay you ourselves.</p>
       <ol class="next">
         <li><b>1</b><span><strong>Confirm</strong><br><span class="mute">Your handle and what you post about.</span></span></li>
-        <li><b>2</b><span><strong>Connect Instagram</strong><br><span class="mute">Read-only access. We never post or message from your account.</span></span></li>
+        <li><b>2</b><span><strong>Connect Instagram</strong><br><span class="mute">Read-only access, no Facebook Page needed. We never post or message from your account.</span></span></li>
         <li><b>3</b><span><strong>See your valuation card</strong><br><span class="mute">Fair valuations per reel, post, story and UGC video, in V Points.</span></span></li>
       </ol>
       ${last ? `<p style="margin-top:24px"><a class="btn" href="${esc(last)}">Open my valuation card</a></p>` : ''}
@@ -100,6 +100,7 @@ function showJoin() {
         <legend class="lbl" id="catl" style="padding:0">What do you mostly post about?</legend>
         <div class="chips">${CFG.categories.map(c => `<label class="chip"><input type="radio" name="cat" value="${c.id}" ${c.id === cat ? 'checked' : ''}><span>${esc(c.label)}</span></label>`).join('')}</div>
       </fieldset>
+      <p class="note" style="margin-bottom:14px"><strong>Quick connect.</strong> Sign in with Instagram in one tap. No Facebook Page needed. Your account must be a Business or Creator account, which is free to switch to in Instagram under Settings, Account type and tools.</p>
       <p class="note" style="margin-bottom:26px"><strong>How we reach you.</strong> We message you on Instagram, never by phone or email. When our DM arrives, accept the message request, and check your Hidden Requests and spam folders if you don't see it.</p>
 
       <details class="manual" ${live ? '' : 'open'}>

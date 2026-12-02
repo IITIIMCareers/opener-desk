@@ -17,7 +17,23 @@ The first run creates `.env` with `DEMO_MODE=1`. Run it again, open http://local
 "Try it with sample data". To see the creator list, set `ADMIN_KEY` in `.env` and open `/admin`.
 Tests: `pip install pytest && pytest`.
 
-## Go live with real Instagram data
+## Go live with real Instagram data (recommended: Instagram Login, no Facebook Page)
+
+Creators sign in with Instagram itself, so they don't need a Facebook Page. They still need a **Business or
+Creator** account (free to switch). Personal accounts can't be read by any app.
+
+1. In your Meta app add the product *Instagram* and open *API setup with Instagram login*.
+2. Add `BASE_URL/auth/instagram/callback` under *Business login settings > OAuth redirect URIs* (exact match).
+3. Request the permissions `instagram_business_basic` and `instagram_business_manage_insights`.
+4. Copy the **Instagram app ID** and **Instagram app secret** (shown on that page, different from the Facebook
+   App ID) into `IG_LOGIN_APP_ID` and `IG_LOGIN_APP_SECRET`, then redeploy.
+5. Add each tester under *App roles > Instagram testers* and have them accept the invite in Instagram
+   (Settings > Apps and websites > Tester invites). **Before the public can connect you need App Review**
+   (advanced access to both permissions, privacy policy at `/privacy`, data deletion, business verification).
+
+When those two variables are set, the Facebook route below is not used.
+
+## Alternative: Facebook Login for Business (needs a linked Page)
 
 This uses Meta's official Instagram Graph API through Facebook Login for Business ("Unified login", the
 only option for newer Meta apps). It does not scrape.

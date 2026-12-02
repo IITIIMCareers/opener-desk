@@ -155,7 +155,7 @@ def fake_instagram(request: httpx.Request) -> httpx.Response:
     if path == "oauth/access_token":
         assert url.params["code"] == "GOODCODE"
         return httpx.Response(200, json={"access_token": "TOK", "token_type": "bearer"})
-    assert url.params["access_token"] == "TOK"
+    assert url.params["access_token"] in ("TOK", "IGTOK")
     if path == "me/accounts":
         return httpx.Response(200, json={"data": [{"id": "p1", "instagram_business_account": {
             "id": "1", "username": "Real.Creator", "followers_count": 52_000, "media_count": 140}}]})
@@ -287,3 +287,46 @@ def test_no_contact_needed():
     body = {k: v for k, v in BASE.items() if k != "contact"}
     r = client.post("/api/onboard", json={**body, "handle": "nocontact.user"})
     assert r.status_code == 200, r.text
+
+
+# ---------------------------------------------------------------- Instagram Login (no Facebook Page needed)
+
+def fake_instagram_login(request: httpx.Request) -> httpx.Response:
+    url = request.url
+    if url.host == "api.instagram.com":
+        assert request.method == "POST" and url.path == "/oauth/access_token"
+        form = dict(p.split("=", 1) for p in request.content.decode().split("&"))
+        assert form["code"] == "GOODCODE" and form["grant_type"] == "authorization_code"
+        return httpx.Response(200, json={"access_token": "IGTOK", "user_id": 1, "permissions": "instagram_business_basic"})
+    assert url.host == "graph.instagram.com"
+    assert url.params["access_token"] == "IGTOK"
+    path = url.path.split("/", 2)[2]  # drop /v25.0
+    if path == "me":
+        return httpx.Response(200, json={"user_id": "1", "id": "scoped-9", "username": "No.Page.Creator",
+                                         "account_type": "MEDIA_CREATOR", "followers_count": 52_000, "media_count": 140})
+    assert "accounts" not in path  # the whole point: nothing here may touch Facebook Pages
+    return fake_instagram(httpx.Request(request.method, str(url).replace("graph.instagram.com", "graph.facebook.com")))
+
+
+@pytest.fixture
+def live_ig_login(monkeypatch):
+    monkeypatch.setattr(settings, "LIVE", True)
+    monkeypatch.setattr(settings, "IG_LOGIN", True)
+    monkeypatch.setattr(settings, "IG_LOGIN_APP_ID", "777")
+    monkeypatch.setattr(settings, "IG_LOGIN_APP_SECRET", "igsecret")
+    monkeypatch.setattr(ig.httpx, "AsyncClient", lambda **kw: REAL_CLIENT(transport=httpx.MockTransport(fake_instagram_login), **kw))
+
+
+def test_instagram_login_needs_no_facebook_page(live_ig_login):
+    c = TestClient(__import__("app").app, follow_redirects=False)
+    r = c.post("/api/onboard", json={**BASE, "method": "instagram", "stats": None, "handle": "someone.else"})
+    url = r.json()["url"]
+    assert url.startswith("https://www.instagram.com/oauth/authorize?") and "instagram_business_manage_insights" in url
+    assert "facebook.com" not in url and "client_id=777" in url
+    state = httpx.URL(url).params["state"]
+    r = c.get("/auth/instagram/callback", params={"code": "GOODCODE#_", "state": state})
+    assert r.headers["location"].startswith("/c/"), r.headers
+    cid, key = r.headers["location"][3:].split("?k=")
+    d = c.get(f"/api/creators/{cid}", params={"k": key}).json()
+    assert d["verified"] and d["source"] == "instagram" and d["handle"] == "no.page.creator"
+    assert d["result"]["followers"] == 52_000 and 0 < d["result"]["score"] <= 100

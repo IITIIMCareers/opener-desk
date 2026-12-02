@@ -22,6 +22,8 @@ log = logging.getLogger("cadre.instagram")
 
 GRAPH = f"https://graph.facebook.com/{settings.IG_API_VERSION}"
 SCOPES = "instagram_basic,instagram_manage_insights,pages_show_list,pages_read_engagement,business_management"
+IG_SCOPES = "instagram_business_basic,instagram_business_manage_insights"  # Instagram Login: no Facebook Page involved
+GRAPH_IG = f"https://graph.instagram.com/{settings.IG_API_VERSION}"
 HANDLE_RE = re.compile(r"^[a-z0-9._]{1,30}$")
 RESERVED = {"p", "reel", "reels", "tv", "explore", "accounts", "direct", "about", "legal",
             "developer", "web", "s", "share", "hashtag", "locations", "challenge"}
@@ -73,6 +75,10 @@ def parse_handle(raw: str | None) -> str | None:
 # ------------------------------------------------------------------ OAuth
 
 def auth_url(state: str) -> str:
+    if settings.IG_LOGIN:
+        return "https://www.instagram.com/oauth/authorize?" + urlencode({
+            "client_id": settings.IG_LOGIN_APP_ID, "redirect_uri": settings.REDIRECT_URI,
+            "response_type": "code", "scope": IG_SCOPES, "state": state})
     p = {"client_id": settings.IG_APP_ID, "redirect_uri": settings.REDIRECT_URI,
          "response_type": "code", "state": state}
     if settings.FB_CONFIG_ID:      # Facebook Login for Business: permissions live in the configuration
@@ -85,6 +91,21 @@ def auth_url(state: str) -> str:
 
 async def exchange_code(code: str) -> str:
     code = code.split("#")[0]
+    if settings.IG_LOGIN:
+        async with httpx.AsyncClient(timeout=20) as c:
+            r = await c.post("https://api.instagram.com/oauth/access_token", data={
+                "client_id": settings.IG_LOGIN_APP_ID, "client_secret": settings.IG_LOGIN_APP_SECRET,
+                "grant_type": "authorization_code", "redirect_uri": settings.REDIRECT_URI, "code": code})
+        try:
+            body = r.json()
+        except ValueError:
+            raise IGError("token exchange returned non-JSON")
+        if isinstance(body, dict) and isinstance(body.get("data"), list) and body["data"]:
+            body = body["data"][0]  # some API versions wrap the token in a data array
+        if r.status_code != 200 or not isinstance(body, dict) or not body.get("access_token"):
+            detail = body.get("error_message") if isinstance(body, dict) else None
+            raise IGError(f"token exchange failed: {detail or r.status_code}")
+        return body["access_token"]
     async with httpx.AsyncClient(timeout=20) as c:
         r = await c.get(GRAPH + "/oauth/access_token", params={
             "client_id": settings.IG_APP_ID, "client_secret": settings.IG_APP_SECRET,
@@ -105,7 +126,7 @@ async def exchange_code(code: str) -> str:
 
 async def _get(c: httpx.AsyncClient, path: str, token: str, params: dict | None = None) -> dict:
     try:
-        r = await c.get(GRAPH + path, params={**(params or {}), "access_token": token})
+        r = await c.get((GRAPH_IG if settings.IG_LOGIN else GRAPH) + path, params={**(params or {}), "access_token": token})
     except httpx.HTTPError as e:
         raise IGError(f"network error: {type(e).__name__}")
     try:
@@ -140,6 +161,10 @@ def _kind(m: dict) -> str:
 async def fetch_all(token: str, limit: int = 25, prefer: str | None = None) -> dict:
     """Returns {'profile': {...}, 'posts': [Post], 'reach_28d': int | None}."""
     async with httpx.AsyncClient(timeout=20) as c:
+        if settings.IG_LOGIN:  # the token belongs to the Instagram account itself: no Page lookup
+            profile = await _get(c, "/me", token, {"fields": "user_id,username,name,account_type,followers_count,media_count"})
+            profile["id"] = profile.get("user_id") or profile.get("id")
+            return await _read_account(c, token, profile, limit)
         fields = "id,username,name,profile_picture_url,followers_count,media_count"
         pages = (await _get(c, "/me/accounts", token, {
             "fields": f"name,instagram_business_account{{{fields}}},connected_instagram_account{{id,username}}",
@@ -164,35 +189,39 @@ async def fetch_all(token: str, limit: int = 25, prefer: str | None = None) -> d
             raise NoPageError("no Instagram professional account linked to a Facebook Page")
         profile = next((a for a in accounts if (a.get("username") or "").lower() == (prefer or "").lower()),
                        accounts[0])
-        uid = profile["id"]
-        media = (await _get(c, f"/{uid}/media", token, {
-            "fields": "id,media_type,media_product_type,timestamp,like_count,comments_count,permalink,thumbnail_url,media_url",
-            "limit": limit})).get("data", [])
-        sem = asyncio.Semaphore(6)
+        return await _read_account(c, token, profile, limit)
 
-        async def one(m: dict) -> Post | None:
-            try:
-                ts = datetime.strptime(m["timestamp"], "%Y-%m-%dT%H:%M:%S%z")
-            except (KeyError, ValueError):
-                return None
-            async with sem:
-                ins = await _post_insights(c, token, m["id"])
-            pick = lambda a, b: ins.get(a) if ins.get(a) is not None else m.get(b)  # noqa: E731
-            return Post(kind=_kind(m), ts=ts, views=ins.get("views"), reach=ins.get("reach"),
-                        likes=pick("likes", "like_count"), comments=pick("comments", "comments_count"),
-                        saves=ins.get("saved"), shares=ins.get("shares"),
-                        permalink=m.get("permalink"), thumb=m.get("thumbnail_url") or m.get("media_url"))
 
-        posts = [p for p in await asyncio.gather(*[one(m) for m in media]) if p]
-        reach_28d = None
+async def _read_account(c: httpx.AsyncClient, token: str, profile: dict, limit: int) -> dict:
+    uid = profile["id"]
+    media = (await _get(c, f"/{uid}/media", token, {
+        "fields": "id,media_type,media_product_type,timestamp,like_count,comments_count,permalink,thumbnail_url,media_url",
+        "limit": limit})).get("data", [])
+    sem = asyncio.Semaphore(6)
+
+    async def one(m: dict) -> Post | None:
         try:
-            now = int(time.time())
-            d = await _get(c, f"/{uid}/insights", token, {
-                "metric": "reach", "period": "day", "metric_type": "total_value",
-                "since": now - 28 * 86400, "until": now})
-            reach_28d = d["data"][0]["total_value"]["value"]
-        except (IGError, KeyError, IndexError, TypeError):
-            pass
+            ts = datetime.strptime(m["timestamp"], "%Y-%m-%dT%H:%M:%S%z")
+        except (KeyError, ValueError):
+            return None
+        async with sem:
+            ins = await _post_insights(c, token, m["id"])
+        pick = lambda a, b: ins.get(a) if ins.get(a) is not None else m.get(b)  # noqa: E731
+        return Post(kind=_kind(m), ts=ts, views=ins.get("views"), reach=ins.get("reach"),
+                    likes=pick("likes", "like_count"), comments=pick("comments", "comments_count"),
+                    saves=ins.get("saved"), shares=ins.get("shares"),
+                    permalink=m.get("permalink"), thumb=m.get("thumbnail_url") or m.get("media_url"))
+
+    posts = [p for p in await asyncio.gather(*[one(m) for m in media]) if p]
+    reach_28d = None
+    try:
+        now = int(time.time())
+        d = await _get(c, f"/{uid}/insights", token, {
+            "metric": "reach", "period": "day", "metric_type": "total_value",
+            "since": now - 28 * 86400, "until": now})
+        reach_28d = d["data"][0]["total_value"]["value"]
+    except (IGError, KeyError, IndexError, TypeError):
+        pass
     return {"profile": profile, "posts": posts, "reach_28d": reach_28d}
 
 
