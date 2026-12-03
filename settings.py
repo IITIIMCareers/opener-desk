@@ -40,3 +40,20 @@ DATABASE_PATH = os.getenv("DATABASE_PATH") or "data/cadre.db"
 # Without a key the upload box is hidden and creators type their numbers instead.
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL") or "claude-haiku-4-5"
+
+# --- Accounts (marketplace foundation) ---
+# DATABASE_URL (Postgres) switches the account features on; without it they answer 503 and V Score keeps working.
+APP_ENV = os.getenv("APP_ENV") or "development"
+COOKIE_SECURE = BASE_URL.startswith("https://")
+# "smtp"/provider backends are not built yet. "disabled" (default) makes sign-up refuse rather than create accounts
+# nobody can verify; "console" prints links for local development only; "memory" is for tests.
+EMAIL_BACKEND = os.getenv("EMAIL_BACKEND") or "disabled"
+CONSENT_VERSION = os.getenv("CONSENT_VERSION") or "draft-2026-12"
+EXTRA_ORIGINS = [o.strip().rstrip("/") for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+
+# SMTP works with any provider's SMTP login (many have free tiers). Used when EMAIL_BACKEND=smtp.
+SMTP_HOST = os.getenv("SMTP_HOST", "")
+SMTP_PORT = int(os.getenv("SMTP_PORT") or 587)
+SMTP_USER = os.getenv("SMTP_USER", "")
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+MAIL_FROM = os.getenv("MAIL_FROM", "")  # an address your SMTP account is allowed to send from

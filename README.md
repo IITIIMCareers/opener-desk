@@ -140,3 +140,16 @@ Open `/admin/campaigns` (same admin key) to add campaigns: brand, category, deli
 minimum followers and minimum V Score. Every creator's V Score page then shows the open campaigns they
 qualify for, with an estimated payout (their rate for that deliverable, capped at your budget). New campaigns
 appear for existing creators automatically.
+
+## Accounts and roles (Phase 1 foundation)
+
+New, additive layer. V Score and its SQLite data are untouched; accounts live in Postgres.
+
+- Turn on: set `DATABASE_URL`, run `python -m core.migrate` (forward-only SQL files in `migrations/`, applied once each).
+- Create an admin (never possible through the web API): `python -m auth.cli create-admin you@company.com`.
+  Needs `TOKEN_ENCRYPTION_KEY`; it asks for a password and an authenticator code before creating anything.
+- Roles `creator`, `brand`, `admin` are checked on the server by `auth.deps.require_role`. Sessions are server-side, in an
+  HttpOnly cookie; unsafe requests need the `X-CSRF-Token` header returned by login and `/api/v1/auth/me`.
+- Admins must complete two-step verification each session. Admin actions are written to an append-only audit log.
+- Sign-up stays closed (503) until an email provider exists (`EMAIL_BACKEND`), so no unverifiable accounts are created.
+- Tests: `TEST_DATABASE_URL=postgresql://... python -m pytest` (account tests skip without it).

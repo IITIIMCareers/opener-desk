@@ -25,13 +25,18 @@ import settings
 
 log = logging.getLogger("cadre")
 BASE = Path(__file__).parent
-app = FastAPI(title=settings.APP_NAME, docs_url=None, redoc_url=None)
+app = FastAPI(title=settings.APP_NAME, docs_url=None, redoc_url=None, openapi_url=None)
 _hits: dict[str, deque] = defaultdict(deque)
 
 
-class ApiError(Exception):
-    def __init__(self, code: str, message: str, status: int = 400):
-        self.code, self.message, self.status = code, message, status
+from core.errors import ApiError  # noqa: E402  (shared with the auth module)
+
+
+from auth.admin_routes import router as _admin_router  # noqa: E402
+from auth.routes import router as _auth_router  # noqa: E402
+
+app.include_router(_auth_router)
+app.include_router(_admin_router)
 
 
 @app.exception_handler(ApiError)
@@ -110,6 +115,12 @@ def clean_ref(ref: str) -> str:
 
 def page(name: str) -> FileResponse:
     return FileResponse(BASE / "static" / name)
+
+
+@app.get("/healthz")
+def healthz():
+    """Liveness for Render. Returns no configuration, versions or secrets."""
+    return {"ok": True}
 
 
 @app.get("/")
