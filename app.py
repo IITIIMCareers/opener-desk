@@ -123,6 +123,21 @@ def healthz():
     return {"ok": True}
 
 
+@app.get("/readyz")
+def readyz():
+    """Is the accounts database reachable and migrated? Says only yes/no, never why (no hostnames, errors or secrets)."""
+    from core import pg
+    if not pg.configured():
+        return {"ok": True, "accounts": "off"}
+    try:
+        with pg.conn() as c:
+            c.execute("SELECT 1 FROM users LIMIT 1")
+        return {"ok": True, "accounts": "ready"}
+    except Exception:
+        log.exception("readyz: accounts database check failed")  # details go to the server log only
+        return JSONResponse({"ok": False, "accounts": "unavailable"}, status_code=503)
+
+
 @app.get("/")
 @app.get("/join")
 @app.get("/c/{cid}")

@@ -377,3 +377,14 @@ def test_every_public_table_has_row_level_security():
 def test_app_still_works_with_rls_on():
     c = register()
     assert login(c)[0].status_code == 200  # owner role bypasses RLS
+
+
+def test_readyz_states(monkeypatch):
+    c = new_client()
+    assert c.get("/readyz").json() == {"ok": True, "accounts": "ready"}
+    monkeypatch.setenv("DATABASE_URL", "postgresql://nobody:secret-pw@127.0.0.1:1/none")
+    r = c.get("/readyz")
+    assert r.status_code == 503 and r.json() == {"ok": False, "accounts": "unavailable"}
+    assert "secret-pw" not in r.text and "127.0.0.1" not in r.text
+    monkeypatch.delenv("DATABASE_URL")
+    assert c.get("/readyz").json() == {"ok": True, "accounts": "off"}
