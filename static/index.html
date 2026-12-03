@@ -74,7 +74,7 @@ function showJoin() {
   const raw = ['ig', 'u', 'link', 'handle', 'url', 'instagram'].map(k => params.get(k)).find(Boolean) || '';
   const pre = parseHandle(raw);
   const cat = params.get('cat');
-  const last = localStorage.getItem('cadre.last');
+  const last = sessionStorage.getItem('cadre.last');
   const live = CFG.live;
   $('#app').innerHTML = `
   <div class="split">
@@ -343,7 +343,7 @@ async function showDashboard(id, key) {
   let d;
   try { d = await api(`/api/creators/${encodeURIComponent(id)}?k=${encodeURIComponent(key || '')}`); }
   catch (e) { $('#app').innerHTML = `<div class="dash"><p class="note err" role="alert">${esc(e.message)}</p><p><a class="btn" href="/">Start again</a></p></div>`; return; }
-  localStorage.setItem('cadre.last', location.pathname + location.search);
+  sessionStorage.setItem('cadre.last', location.pathname + location.search);
   const r = d.result, R = r.rates, head = R.reel;
   const flagText = r.flags.filter(f => ['self_reported', 'views_estimated', 'few_posts', 'sample_data'].includes(f.code));
   const trust = d.source === 'instagram' ? '<span class="badge ok">Verified from Instagram</span>'
@@ -416,7 +416,7 @@ async function showDashboard(id, key) {
     if (!confirm('Delete your valuation card and all data we hold about you? This cannot be undone.')) return;
     try {
       await api(`/api/creators/${encodeURIComponent(id)}?k=${encodeURIComponent(key)}`, { method: 'DELETE' });
-      localStorage.removeItem('cadre.last');
+      sessionStorage.removeItem('cadre.last');
       $('#app').innerHTML = `<div class="dash"><p class="note ok">Your data has been deleted.</p><p><a class="btn" href="/">Back to start</a></p></div>`;
     } catch (e) { alert(e.message); }
   });

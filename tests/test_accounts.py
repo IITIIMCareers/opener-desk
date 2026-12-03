@@ -388,3 +388,25 @@ def test_readyz_states(monkeypatch):
     assert "secret-pw" not in r.text and "127.0.0.1" not in r.text
     monkeypatch.delenv("DATABASE_URL")
     assert c.get("/readyz").json() == {"ok": True, "accounts": "off"}
+
+
+def test_spa_served_with_csp_and_safe_paths():
+    c = new_client()
+    r = c.get("/app/login")
+    assert r.status_code == 200 and "<div id=\"root\">" in r.text
+    csp = r.headers["content-security-policy"]
+    assert "script-src 'self'" in csp and "unsafe-inline" not in csp and "frame-ancestors 'none'" in csp
+    assert c.get("/app").status_code == 200 and c.get("/app/creator").status_code == 200
+    import re as _re
+    asset = _re.search(r'/app/(assets/[^"]+\.js)', r.text).group(1)
+    assert c.get("/app/" + asset).status_code == 200
+    assert c.get("/app/assets/missing.js").status_code == 404
+    for evil in ("../app.py", "..%2fapp.py", "%2e%2e/settings.py", "assets/../../app.py"):
+        body = c.get("/app/" + evil)
+        assert "FastAPI" not in body.text and "import " not in body.text[:200], evil
+
+
+def test_email_links_point_at_the_app():
+    from auth import mailer
+    register(verify=False)
+    assert "/app/verify-email?token=" in mailer.OUTBOX[-1]["body"]

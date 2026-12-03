@@ -49,7 +49,14 @@ async def _headers(request: Request, call_next):
     resp = await call_next(request)
     resp.headers["Referrer-Policy"] = "no-referrer"  # dashboard URLs carry a private key
     resp.headers["X-Content-Type-Options"] = "nosniff"
-    if request.url.path.startswith(("/c/", "/admin", "/api/")):
+    if request.url.path == "/app" or request.url.path.startswith("/app/"):
+        # The built frontend has no inline scripts, so scripts can be locked to our own origin.
+        resp.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; "
+            "font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; "
+            "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
+        resp.headers["X-Frame-Options"] = "DENY"
+    if request.url.path.startswith(("/c/", "/admin", "/api/", "/app")):
         resp.headers["X-Robots-Tag"] = "noindex"
         resp.headers["Cache-Control"] = "no-store"
     return resp
@@ -121,6 +128,24 @@ def page(name: str) -> FileResponse:
 def healthz():
     """Liveness for Render. Returns no configuration, versions or secrets."""
     return {"ok": True}
+
+
+SPA_DIR = (BASE / "static" / "app").resolve()
+
+
+@app.get("/app")
+@app.get("/app/{path:path}")
+def spa(path: str = ""):
+    """Serves the React app: real files (assets) as-is, every other path gets index.html so client routes work."""
+    index = SPA_DIR / "index.html"
+    if not index.exists():
+        return JSONResponse({"code": "not_built", "message": "Frontend is not built."}, status_code=404)
+    f = (SPA_DIR / path).resolve()
+    if path and f.is_file() and SPA_DIR in f.parents:  # stays inside the app folder (no ../ tricks)
+        return FileResponse(f)
+    if path.startswith("assets/"):
+        return JSONResponse({"code": "not_found", "message": "Not found."}, status_code=404)
+    return FileResponse(index)
 
 
 @app.get("/readyz")
