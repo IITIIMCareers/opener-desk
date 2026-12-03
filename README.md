@@ -153,3 +153,13 @@ New, additive layer. V Score and its SQLite data are untouched; accounts live in
 - Admins must complete two-step verification each session. Admin actions are written to an append-only audit log.
 - Sign-up stays closed (503) until an email provider exists (`EMAIL_BACKEND`), so no unverifiable accounts are created.
 - Tests: `TEST_DATABASE_URL=postgresql://... python -m pytest` (account tests skip without it).
+
+## Free email (no SMTP, no domain)
+
+Render's free plan blocks outbound SMTP, so mail goes through a small Google Apps Script that runs in a Gmail account
+and sends from it. The app calls it over HTTPS (`EMAIL_BACKEND=webhook`). Script: `tools/mail_relay.gs`.
+1. script.google.com > New project > paste `tools/mail_relay.gs`.
+2. Project Settings > Script properties > add `MAIL_SECRET` = 16+ random characters (same value you put in Render).
+3. Deploy > New deployment > type Web app > Execute as: Me, Who has access: Anyone > Deploy; approve Google's permission prompt.
+4. In Render set `EMAIL_BACKEND=webhook`, `MAIL_WEBHOOK_URL` (the web app URL ending /exec), `MAIL_WEBHOOK_SECRET`.
+Gmail's daily sending quota applies. Anyone with the URL AND the secret could send mail as that account: keep both private.

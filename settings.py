@@ -57,3 +57,7 @@ SMTP_PORT = int(os.getenv("SMTP_PORT") or 587)
 SMTP_USER = os.getenv("SMTP_USER", "")
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 MAIL_FROM = os.getenv("MAIL_FROM", "")  # an address your SMTP account is allowed to send from
+
+# HTTPS mail relay (works where outbound SMTP is blocked, e.g. Render's free plan). See tools/mail_relay.gs.
+MAIL_WEBHOOK_URL = os.getenv("MAIL_WEBHOOK_URL", "")
+MAIL_WEBHOOK_SECRET = os.getenv("MAIL_WEBHOOK_SECRET", "")

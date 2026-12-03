@@ -410,3 +410,39 @@ def test_email_links_point_at_the_app():
     from auth import mailer
     register(verify=False)
     assert "/app/verify-email?token=" in mailer.OUTBOX[-1]["body"]
+
+
+def test_webhook_backend_posts_json_and_never_logs_secrets(monkeypatch, caplog):
+    import httpx
+    from auth import mailer
+    seen = {}
+
+    class R:
+        def __init__(self, status, js): self.status_code, self._js = status, js
+        def json(self): return self._js
+
+    def fake_post(url, **kw):
+        seen.update(url=url, **kw)
+        return R(200, {"ok": True})
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    for k, v in dict(EMAIL_BACKEND="webhook", MAIL_WEBHOOK_URL="https://script.example.test/exec", MAIL_WEBHOOK_SECRET="s" * 24).items():
+        monkeypatch.setattr(settings, k, v)
+    assert mailer.available()
+    mailer.send("x@example.com", "Hi\nBcc: evil@example.com", "body link")
+    assert seen["json"]["to"] == "x@example.com" and "\n" not in seen["json"]["subject"] and seen["follow_redirects"] is True
+    # refused and failing relays are logged without the secret, link or recipient, and never raise
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: R(200, {"ok": False}))
+    mailer.send("x@example.com", "Subject", "secret-link-body")
+    def boom(*a, **k): raise httpx.ConnectTimeout("t")
+    monkeypatch.setattr(httpx, "post", boom)
+    mailer.send("x@example.com", "Subject", "secret-link-body")
+    logs = caplog.text
+    assert "refused" in logs and "ConnectTimeout" in logs
+    assert "s" * 24 not in logs and "secret-link-body" not in logs and "x@example.com" not in logs
+    # plain http or a short secret is not accepted
+    monkeypatch.setattr(settings, "MAIL_WEBHOOK_URL", "http://script.example.test/exec")
+    assert not mailer.available()
+    monkeypatch.setattr(settings, "MAIL_WEBHOOK_URL", "https://script.example.test/exec")
+    monkeypatch.setattr(settings, "MAIL_WEBHOOK_SECRET", "short")
+    assert not mailer.available()
