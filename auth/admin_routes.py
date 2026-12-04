@@ -5,9 +5,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from auth import audit, sessions
+from auth import audit, mailer, sessions
 from auth.deps import require_role
-from core import pg
+from core import pg, ratelimit
 from core.errors import ApiError
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"], dependencies=[Depends(require_role("admin"))])
@@ -66,3 +66,42 @@ def audit_log(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0)
             "FROM admin_activity_logs ORDER BY created_at DESC LIMIT %s OFFSET %s", (limit, offset)).fetchall()
     return {"entries": [{**r, "id": str(r["id"]), "admin_user_id": str(r["admin_user_id"]) if r["admin_user_id"] else None}
                         for r in rows]}
+
+
+@router.get("/email-status")
+def email_status():
+    """Why mail might not be working, without exposing any value: setting names and recent outcomes only."""
+    import settings
+    events, table_ok = [], True
+    try:
+        with pg.conn() as c:
+            events = c.execute("SELECT created_at, purpose, ok, reason FROM mail_events ORDER BY created_at DESC LIMIT 15").fetchall()
+    except Exception:
+        table_ok = False  # migration 0003 not applied yet
+    return {"backend": settings.EMAIL_BACKEND, "ready": mailer.available(), "problems": mailer.problems(),
+            "events_available": table_ok, "events": events}
+
+
+@router.post("/email-test")
+def email_test(request: Request, ctx=Depends(require_role("admin"))):
+    """Sends a test message to the signed-in admin's own address and returns the real outcome."""
+    ratelimit.hit(f"emailtest:{ctx['user']['id']}", 5, 600)
+    ok, reason = mailer.send(ctx["user"]["email"], "Test email", "If you can read this, outgoing email works.", purpose="admin_test")
+    with pg.conn() as c:
+        audit.log(c, ctx["user"]["id"], "email.test", request, after={"ok": ok})
+    return {"ok": ok, "reason": reason}
+
+
+@router.post("/users/{user_id}/verify-email")
+def verify_email_manually(user_id: UUID, body: ReasonIn, request: Request, ctx=Depends(require_role("admin"))):
+    """Fallback when mail is broken: an admin confirms a pending user's email by hand (recorded with a reason)."""
+    with pg.conn() as c:
+        row = c.execute("SELECT id, status FROM users WHERE id=%s FOR UPDATE", (user_id,)).fetchone()
+        if not row:
+            raise ApiError("not_found", "No such user.", 404)
+        if row["status"] != "pending_email":
+            raise ApiError("bad_state", f"User is {row['status']}, not waiting for email confirmation.", 409)
+        c.execute("UPDATE users SET status='active', email_verified_at=now(), updated_at=now() WHERE id=%s", (user_id,))
+        audit.log(c, ctx["user"]["id"], "user.verify_email_manually", request, target_type="user", target_id=user_id,
+                  reason=body.reason, before={"status": "pending_email"}, after={"status": "active"})
+    return {"status": "active"}

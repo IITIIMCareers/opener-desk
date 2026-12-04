@@ -381,7 +381,7 @@ def test_app_still_works_with_rls_on():
 
 def test_readyz_states(monkeypatch):
     c = new_client()
-    assert c.get("/readyz").json() == {"ok": True, "accounts": "ready"}
+    assert c.get("/readyz").json() == {"ok": True, "accounts": "ready", "email": "ready"}
     monkeypatch.setenv("DATABASE_URL", "postgresql://nobody:secret-pw@127.0.0.1:1/none")
     r = c.get("/readyz")
     assert r.status_code == 503 and r.json() == {"ok": False, "accounts": "unavailable"}
@@ -446,3 +446,176 @@ def test_webhook_backend_posts_json_and_never_logs_secrets(monkeypatch, caplog):
     monkeypatch.setattr(settings, "MAIL_WEBHOOK_URL", "https://script.example.test/exec")
     monkeypatch.setattr(settings, "MAIL_WEBHOOK_SECRET", "short")
     assert not mailer.available()
+
+
+def test_config_tells_the_home_page_whether_accounts_are_on(monkeypatch):
+    c = new_client()
+    assert c.get("/api/config").json()["accounts"] is True
+    monkeypatch.delenv("DATABASE_URL")
+    assert c.get("/api/config").json()["accounts"] is False
+
+
+# ---------- mail diagnostics ----------
+
+class _R:
+    def __init__(self, status=200, js=None, text=""):
+        self.status_code, self._js, self.text = status, js, text
+
+    def json(self):
+        if self._js is None:
+            raise ValueError("not json")
+        return self._js
+
+
+def _webhook(monkeypatch, resp=None, exc=None):
+    import httpx
+    for k, v in dict(EMAIL_BACKEND="webhook", MAIL_WEBHOOK_URL="https://script.example.test/exec", MAIL_WEBHOOK_SECRET="z" * 24).items():
+        monkeypatch.setattr(settings, k, v)
+
+    def post(*a, **k):
+        if exc:
+            raise exc
+        return resp
+    monkeypatch.setattr(httpx, "post", post)
+
+
+@pytest.mark.parametrize("resp,needle", [
+    (_R(200, {"ok": True}), "sent through the relay"),
+    (_R(200, {"ok": False, "error": "forbidden"}), "MAIL_SECRET"),
+    (_R(200, {"ok": False, "error": "failed"}), "approve its permissions"),
+    (_R(200, text="<html>Script function not found: doPost</html>"), "no doPost"),
+    (_R(200, text="<html><a href='https://accounts.google.com/x'>Sign in</a></html>"), "Anyone"),
+    (_R(200, text="<html>weird</html>"), "not JSON"),
+    (_R(404, text="nope"), "HTTP 404"),
+])
+def test_relay_failures_are_explained(monkeypatch, resp, needle):
+    from auth import mailer
+    _webhook(monkeypatch, resp)
+    ok, reason = mailer.send("x@example.com", "S", "b", purpose="t")
+    assert ok == (needle == "sent through the relay") and needle in reason
+    rows = sql("SELECT ok, reason FROM mail_events ORDER BY created_at DESC LIMIT 1")
+    assert rows[0][0] == ok and "x@example.com" not in rows[0][1] and "z" * 24 not in rows[0][1]
+
+
+def test_unreachable_relay_and_missing_settings_are_explained(monkeypatch):
+    import httpx
+    from auth import mailer
+    _webhook(monkeypatch, exc=httpx.ConnectTimeout("t"))
+    assert "unreachable (ConnectTimeout)" in mailer.send("x@example.com", "S", "b")[1]
+    monkeypatch.setattr(settings, "MAIL_WEBHOOK_SECRET", "short")
+    ok, reason = mailer.send("x@example.com", "S", "b")
+    assert not ok and "MAIL_WEBHOOK_SECRET" in reason
+    monkeypatch.setattr(settings, "EMAIL_BACKEND", "smtp")
+    monkeypatch.setattr(settings, "SMTP_HOST", "")
+    assert "SMTP_HOST" in mailer.send("x@example.com", "S", "b")[1]
+
+
+def test_admin_email_tools_permissions_and_results(monkeypatch):
+    from auth import mailer
+    anon, creator = new_client(), register("c@example.com")
+    login(creator, "c@example.com")
+    for m, p in (("GET", "/api/v1/admin/email-status"), ("POST", "/api/v1/admin/email-test")):
+        assert anon.request(m, p).status_code == 401
+        assert creator.request(m, p).status_code == 403
+    admin, h, _ = admin_session()
+    r = admin.post("/api/v1/admin/email-test", headers=h).json()
+    assert r["ok"] is True and mailer.OUTBOX[-1]["to"] == "boss@example.com"
+    _webhook(monkeypatch, _R(200, {"ok": False, "error": "forbidden"}))
+    r = admin.post("/api/v1/admin/email-test", headers=h).json()
+    assert r["ok"] is False and "MAIL_SECRET" in r["reason"]
+    st = admin.get("/api/v1/admin/email-status").json()
+    assert st["backend"] == "webhook" and st["ready"] is True and st["events"][0]["ok"] is False
+    assert "z" * 24 not in str(st)
+    monkeypatch.setattr(settings, "MAIL_WEBHOOK_URL", "")
+    assert admin.get("/api/v1/admin/email-status").json()["problems"] == ["MAIL_WEBHOOK_URL (must start with https://)"]
+    assert admin.post("/api/v1/admin/email-test").status_code == 403  # CSRF header required
+
+
+def test_manual_email_verification_by_admin():
+    pending = register("p@example.com", verify=False)
+    assert login(pending, "p@example.com")[0].json()["code"] == "email_not_verified"
+    admin, h, _ = admin_session()
+    uid = sql("SELECT id FROM users WHERE email='p@example.com'")[0][0]
+    assert admin.post(f"/api/v1/admin/users/{uid}/verify-email", json={"reason": "x"}, headers=h).status_code == 422
+    assert admin.post(f"/api/v1/admin/users/{uid}/verify-email", json={"reason": "Confirmed by phone"}, headers=h).status_code == 200
+    assert login(pending, "p@example.com")[0].status_code == 200
+    assert admin.post(f"/api/v1/admin/users/{uid}/verify-email", json={"reason": "again please"}, headers=h).status_code == 409
+    assert "user.verify_email_manually" in [e["action"] for e in admin.get("/api/v1/admin/audit-log").json()["entries"]]
+    creator = register("c2@example.com")
+    _, csrf = login(creator, "c2@example.com")
+    assert creator.post(f"/api/v1/admin/users/{uid}/verify-email", json={"reason": "sneaky try"}, headers={"X-CSRF-Token": csrf}).status_code == 403
+
+
+# ---------- first-admin setup from the browser ----------
+
+SETUP_TOKEN = "setup-token-" + "q" * 16
+
+
+def _setup(monkeypatch, token=SETUP_TOKEN):
+    monkeypatch.setattr(settings, "ADMIN_SETUP_TOKEN", token)
+
+
+def test_setup_closed_when_token_missing_or_short(monkeypatch):
+    c = new_client()
+    assert c.get("/api/v1/setup/status").json() == {"open": False}
+    _setup(monkeypatch, "short")
+    assert c.get("/api/v1/setup/status").json() == {"open": False}
+    r = c.post("/api/v1/setup/begin", json={"token": "short", "email": "a@example.com", "password": PW})
+    assert r.status_code == 403 and r.json()["code"] == "setup_closed"
+
+
+def test_setup_creates_first_admin_with_mfa_then_closes(monkeypatch):
+    from auth import totp
+    _setup(monkeypatch)
+    c = new_client()
+    assert c.get("/api/v1/setup/status").json() == {"open": True}
+    body = {"token": SETUP_TOKEN, "email": "Owner@Example.com", "password": PW}
+    assert c.post("/api/v1/setup/begin", json={**body, "token": "wrong-" + "x" * 20}).status_code == 403
+    assert c.post("/api/v1/setup/begin", json={**body, "password": "short"}).status_code == 422
+    b = c.post("/api/v1/setup/begin", json=body).json()
+    assert sql("SELECT count(*) FROM users")[0][0] == 0  # nothing created yet
+    fin = {"token": SETUP_TOKEN, "ticket": b["ticket"]}
+    assert c.post("/api/v1/setup/finish", json={**fin, "code": "000000"}).status_code == 401
+    assert sql("SELECT count(*) FROM users")[0][0] == 0
+    assert c.post("/api/v1/setup/finish", json={**fin, "ticket": "garbage", "code": "123456"}).status_code == 400
+    code = totp._code(b["secret"], int(time.time() // 30))
+    assert c.post("/api/v1/setup/finish", json={**fin, "code": code}).status_code == 200
+    row = sql("SELECT role, status, mfa_enabled_at IS NOT NULL FROM users")[0]
+    assert tuple(row) == ("admin", "active", True)
+    # the admin can now sign in (password then code) and reach the admin API
+    admin = new_client()
+    r, csrf = login(admin, "owner@example.com")
+    assert r.json()["mfa_required"] is True
+    assert admin.post("/api/v1/auth/mfa/verify", json={"code": code}, headers={"X-CSRF-Token": csrf}).status_code == 200
+    assert admin.get("/api/v1/admin/users").status_code == 200
+    # and setup is now closed for good, even with the right token
+    assert c.get("/api/v1/setup/status").json() == {"open": False}
+    assert c.post("/api/v1/setup/begin", json=body).status_code == 403
+    assert c.post("/api/v1/setup/finish", json={**fin, "code": code}).status_code == 403
+    assert "admin.bootstrap" in [e["action"] for e in admin.get("/api/v1/admin/audit-log").json()["entries"]]
+
+
+def test_setup_ticket_expires_and_cannot_be_forged(monkeypatch):
+    import json
+    import secrets_box
+    from auth import totp
+    _setup(monkeypatch)
+    c = new_client()
+    secret = totp.new_secret()
+    old = secrets_box.seal(json.dumps({"e": "o@example.com", "h": "x", "s": secret, "x": int(time.time()) - 5}))
+    code = totp._code(secret, int(time.time() // 30))
+    r = c.post("/api/v1/setup/finish", json={"token": SETUP_TOKEN, "ticket": old, "code": code})
+    assert r.status_code == 400 and r.json()["code"] == "bad_ticket"
+    monkeypatch.setattr(settings, "TOKEN_ENCRYPTION_KEY", "other-key-" + "k" * 30)  # ticket sealed with another key
+    assert c.post("/api/v1/setup/finish", json={"token": SETUP_TOKEN, "ticket": old, "code": code}).status_code == 400
+
+
+def test_setup_rejects_existing_email_and_is_rate_limited(monkeypatch):
+    _setup(monkeypatch)
+    register("taken@example.com")
+    c = new_client()
+    r = c.post("/api/v1/setup/begin", json={"token": SETUP_TOKEN, "email": "taken@example.com", "password": PW})
+    assert r.status_code == 409
+    codes = [c.post("/api/v1/setup/begin", json={"token": "bad-" + "x" * 20, "email": "a@example.com", "password": PW}).status_code
+             for _ in range(12)]
+    assert codes[-1] == 429

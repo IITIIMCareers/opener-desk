@@ -34,9 +34,11 @@ from core.errors import ApiError  # noqa: E402  (shared with the auth module)
 
 from auth.admin_routes import router as _admin_router  # noqa: E402
 from auth.routes import router as _auth_router  # noqa: E402
+from auth.setup import router as _setup_router  # noqa: E402
 
 app.include_router(_auth_router)
 app.include_router(_admin_router)
+app.include_router(_setup_router)
 
 
 @app.exception_handler(ApiError)
@@ -157,7 +159,8 @@ def readyz():
     try:
         with pg.conn() as c:
             c.execute("SELECT 1 FROM users LIMIT 1")
-        return {"ok": True, "accounts": "ready"}
+        from auth import mailer
+        return {"ok": True, "accounts": "ready", "email": "ready" if mailer.available() else "not_configured"}
     except Exception:
         log.exception("readyz: accounts database check failed")  # details go to the server log only
         return JSONResponse({"ok": False, "accounts": "unavailable"}, status_code=503)

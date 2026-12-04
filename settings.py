@@ -61,3 +61,7 @@ MAIL_FROM = os.getenv("MAIL_FROM", "")  # an address your SMTP account is allowe
 # HTTPS mail relay (works where outbound SMTP is blocked, e.g. Render's free plan). See tools/mail_relay.gs.
 MAIL_WEBHOOK_URL = os.getenv("MAIL_WEBHOOK_URL", "")
 MAIL_WEBHOOK_SECRET = os.getenv("MAIL_WEBHOOK_SECRET", "")
+
+# One-time web setup of the FIRST admin (/app/setup). Choose 20+ random characters. The page only works while NO admin
+# exists, so after the first admin is created this value does nothing and can be deleted.
+ADMIN_SETUP_TOKEN = os.getenv("ADMIN_SETUP_TOKEN", "")

@@ -106,7 +106,8 @@ def signup(body: SignupIn, request: Request):
                   (u["id"], settings.CONSENT_VERSION, _ip(request)))
         raw = _new_token(c, u["id"], "verify_email", timedelta(hours=24))
     mailer.send(email, f"Confirm your email for {settings.APP_NAME}",
-                f"Confirm your email: {settings.BASE_URL}/app/verify-email?token={raw}\n\nIf you did not sign up, ignore this message.")
+                f"Confirm your email: {settings.BASE_URL}/app/verify-email?token={raw}\n\nIf you did not sign up, ignore this message.",
+                purpose="verify_email")
     return {"status": "check_your_email"}
 
 
@@ -185,7 +186,7 @@ def forgot(body: ForgotIn, request: Request):
     if raw:
         mailer.send(email, f"Reset your {settings.APP_NAME} password",
                     f"Choose a new password: {settings.BASE_URL}/app/reset?token={raw}\n\nThis link works once for 1 hour. "
-                    "If you did not ask for it, ignore this message.")
+                    "If you did not ask for it, ignore this message.", purpose="reset_password")
     return {"status": "check_your_email"}
 
 
