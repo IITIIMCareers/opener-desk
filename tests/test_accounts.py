@@ -27,6 +27,7 @@ PW = "correct-horse-battery"
 def env(monkeypatch):
     os.environ["DATABASE_URL"] = TEST_URL
     monkeypatch.setattr(settings, "EMAIL_BACKEND", "memory")
+    monkeypatch.setattr(settings, "PASSWORD_SIGNUP", True)  # the old email sign-up is off by default; its tests switch it on
     monkeypatch.setattr(settings, "TOKEN_ENCRYPTION_KEY", "k" * 40)
     with psycopg.connect(TEST_URL, autocommit=True) as c:
         c.execute("DROP SCHEMA public CASCADE")
@@ -619,3 +620,140 @@ def test_setup_rejects_existing_email_and_is_rate_limited(monkeypatch):
     codes = [c.post("/api/v1/setup/begin", json={"token": "bad-" + "x" * 20, "email": "a@example.com", "password": PW}).status_code
              for _ in range(12)]
     assert codes[-1] == 429
+
+
+# ---------------- Sign in with Google (Google itself is mocked) ----------------
+import base64 as _b64
+import json as _json
+from urllib.parse import parse_qs, urlparse
+
+
+@pytest.fixture
+def google(monkeypatch):
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "cid.apps.googleusercontent.com")
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_SECRET", "shh")
+    monkeypatch.setattr(settings, "GOOGLE_REDIRECT_URI", "http://testserver/auth/google/callback")
+    box = {"claims": {}}
+
+    class R:
+        status_code = 200
+
+        def __init__(self, claims):
+            self._c = claims
+
+        def json(self):
+            p = _b64.urlsafe_b64encode(_json.dumps(self._c).encode()).decode().rstrip("=")
+            return {"id_token": f"h.{p}.s"}
+
+    from auth import google as g
+
+    def fake_post(url, data=None, timeout=0):
+        c = {"iss": "https://accounts.google.com", "aud": settings.GOOGLE_CLIENT_ID, "exp": time.time() + 300,
+             "sub": "g-123", "email": "Maker@Example.com", "email_verified": True}
+        c.update(box["claims"])
+        if "nonce" not in box["claims"]:
+            c["nonce"] = box["nonce"]
+        return R(c)
+
+    monkeypatch.setattr(g.httpx, "post", fake_post)
+    return box
+
+
+def g_start(c, box, role="creator", **extra):
+    r = c.post("/api/v1/auth/google/start", json={"role": role, **extra})
+    assert r.status_code == 200, r.text
+    q = parse_qs(urlparse(r.json()["url"]).query)
+    assert q["code_challenge_method"] == ["S256"] and q["scope"] == ["openid email"]
+    box["nonce"] = q["nonce"][0]
+    return q["state"][0]
+
+
+def test_google_signup_creates_active_creator_without_email(google):
+    c = new_client()
+    st = g_start(c, google)
+    r = c.get(f"/auth/google/callback?code=x&state={st}", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/app/creator"
+    assert not __import__("auth.mailer", fromlist=["x"]).OUTBOX
+    me = c.get("/api/v1/auth/me").json()
+    assert me["user"]["role"] == "creator" and me["user"]["email"] == "maker@example.com"
+    assert sql("select status, google_sub from users")[0] == ("active", "g-123")
+
+
+def test_google_state_is_single_use_and_bound_to_browser(google):
+    c = new_client()
+    st = g_start(c, google)
+    other = new_client()  # different browser: no binding cookie
+    assert "error=google_failed" in other.get(f"/auth/google/callback?code=x&state={st}", follow_redirects=False).headers["location"]
+    st2 = g_start(c, google)
+    assert c.get(f"/auth/google/callback?code=x&state={st2}", follow_redirects=False).headers["location"] == "/app/creator"
+    c2 = new_client()
+    assert "error=google_failed" in c2.get(f"/auth/google/callback?code=x&state={st2}", follow_redirects=False).headers["location"]
+
+
+@pytest.mark.parametrize("bad", [{"nonce": "wrong"}, {"aud": "other"}, {"iss": "https://evil.example"}, {"exp": 1}])
+def test_google_rejects_bad_tokens(google, bad):
+    c = new_client()
+    st = g_start(c, google)
+    google["claims"] = bad
+    assert "error=google_failed" in c.get(f"/auth/google/callback?code=x&state={st}", follow_redirects=False).headers["location"]
+    assert sql("select count(*) from users")[0][0] == 0
+
+
+def test_google_unverified_email_refused(google):
+    c = new_client()
+    st = g_start(c, google)
+    google["claims"] = {"email_verified": False}
+    assert "error=email_unverified" in c.get(f"/auth/google/callback?code=x&state={st}", follow_redirects=False).headers["location"]
+    assert sql("select count(*) from users")[0][0] == 0
+
+
+def test_google_cannot_take_over_admin_and_never_creates_admin(google):
+    make_admin("maker@example.com")
+    c = new_client()
+    st = g_start(c, google)
+    assert "error=use_password" in c.get(f"/auth/google/callback?code=x&state={st}", follow_redirects=False).headers["location"]
+    assert c.get("/api/v1/auth/me").status_code == 401
+    assert c.post("/api/v1/auth/google/start", json={"role": "admin"}).status_code == 422
+
+
+def test_google_kills_unconfirmed_password_account_prehijack(google):
+    c0 = new_client()
+    c0.post("/api/v1/auth/signup", json={"email": "maker@example.com", "password": PW, "role": "creator", "accept_terms": True})
+    c = new_client()
+    st = g_start(c, google)
+    assert c.get(f"/auth/google/callback?code=x&state={st}", follow_redirects=False).headers["location"] == "/app/creator"
+    assert new_client().post("/api/v1/auth/login", json={"email": "maker@example.com", "password": PW}).status_code in (400, 401, 403)
+
+
+def test_google_suspended_user_refused(google):
+    c = new_client()
+    st = g_start(c, google)
+    c.get(f"/auth/google/callback?code=x&state={st}", follow_redirects=False)
+    sql("update users set status='suspended'")
+    c2 = new_client()
+    st = g_start(c2, google)
+    assert "error=account_disabled" in c2.get(f"/auth/google/callback?code=x&state={st}", follow_redirects=False).headers["location"]
+
+
+def test_google_claims_vscore_card_only_with_valid_key(google):
+    t = new_client()
+    j = t.post("/api/onboard", json=dict(handle="https://instagram.com/maya.makes", category="beauty", contact="98765 43210",
+              consent=True, method="manual", stats=dict(followers=40_000, reel_views=12_000, reach=14_000, likes=900,
+              comments=40, posts_per_week=3, last_post="3"))).json()
+    cid, key = j["url"].split("/c/")[1].split("?k=")
+    c = new_client()
+    assert c.post("/api/v1/auth/google/start", json={"role": "creator", "card_id": cid, "card_key": "nope"}).status_code == 400
+    st = g_start(c, google, card_id=cid, card_key=key)
+    c.get(f"/auth/google/callback?code=x&state={st}", follow_redirects=False)
+    card = c.get("/api/v1/creator/estimate").json()["card"]
+    assert card["id"] == cid and "rates" in card["result"] and "key_hash" not in card
+
+
+def test_password_signup_off_by_default(monkeypatch):
+    monkeypatch.setattr(settings, "PASSWORD_SIGNUP", False)
+    r = new_client().post("/api/v1/auth/signup", json={"email": "z@example.com", "password": PW, "role": "creator", "accept_terms": True})
+    assert r.status_code == 403
+
+
+def test_google_start_unavailable_when_not_configured():
+    assert new_client().post("/api/v1/auth/google/start", json={"role": "creator"}).status_code == 503

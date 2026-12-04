@@ -1,18 +1,26 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import { useAuth } from "../auth";
-import { Card, Notice, ProvenanceBadge } from "../ui";
+import { Card, MonthlyPotential, Notice, ProvenanceBadge } from "../ui";
+
+type Card = { handle: string; source: string; result: { rates: { reel: { low: number; high: number } }; score: number; tier: string } };
 
 export function CreatorHome() {
-  const { user } = useAuth();
-  return (<><h1>Your creator account</h1>
-    <Notice>You're signed in as {user?.email}. Your profile, Instagram connection and campaigns are the next things to be built, so nothing is shown here yet and no numbers are invented.</Notice>
-    <div className="grid">
-      <Card title="Check your estimate"><p>The V Score tool still works without an account.</p><p><a href="/">Open V Score</a></p></Card>
-      <Card title="How your numbers will be labelled">
-        <p className="small mute">Once connected, every figure will carry one of these labels. They are never mixed into one number.</p>
-        <div className="row"><ProvenanceBadge kind="verified" /><ProvenanceBadge kind="selfrep" /><ProvenanceBadge kind="derived" /></div></Card>
-    </div></>);
+  const { user } = useAuth(); const [card, setCard] = useState<Card | null | undefined>(undefined);
+  useEffect(() => { api<{ card: Card | null }>("/creator/estimate").then(r => setCard(r.card)).catch(() => setCard(null)); }, []);
+  return (<><h1>Welcome</h1>
+    <p className="small mute">Signed in as {user?.email}</p>
+    {card === undefined ? <div className="spin" role="status">Loading…</div> : card ? (
+      <Card title="What you could earn each month">
+        <p className="small mute">From your V Score estimate for @{card.handle}, <ProvenanceBadge kind={card.source === "instagram" ? "verified" : "selfrep"} /></p>
+        <MonthlyPotential low={card.result.rates.reel.low} high={card.result.rates.reel.high} /></Card>
+    ) : (
+      <Card title="What you could earn each month">
+        <p>Get your estimate first, then it will be saved here.</p><p><a className="btn" href="/">See my potential earnings</a></p></Card>)}
+    <Notice>Your profile, Instagram connection and campaigns are the next things to be built. Nothing here is invented.</Notice>
+    <Card title="How your numbers are labelled">
+      <p className="small mute">Every figure carries one of these labels. They are never mixed into one number.</p>
+      <div className="row"><ProvenanceBadge kind="verified" /><ProvenanceBadge kind="selfrep" /><ProvenanceBadge kind="derived" /></div></Card></>);
 }
 
 export function BrandHome() {

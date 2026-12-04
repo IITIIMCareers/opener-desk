@@ -2,7 +2,17 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api";
 import { useAuth, type User } from "../auth";
-import { Field, Notice } from "../ui";
+import { Field, GoogleButton, Notice } from "../ui";
+
+const LOGIN_ERRORS: Record<string, string> = {
+  google_cancelled: "Google sign-in was cancelled. You can try again.",
+  google_failed: "Google sign-in could not be completed. Please try again.",
+  email_unverified: "Google says that email address is not verified, so we cannot use it.",
+  use_password: "Administrator accounts sign in with email, password and a two-step code.",
+  account_disabled: "This account is not active. Contact support if you think this is a mistake.",
+};
+const CONFIG = { google: false };
+fetch("/api/config").then(r => r.json()).then(c => { CONFIG.google = !!c.google; }).catch(() => undefined);
 
 function useForm() {
   const [busy, setBusy] = useState(false);
@@ -30,40 +40,34 @@ export function Login() {
     setSession({ ...r.user, mfa_ok: !r.mfa_required && r.user.role !== "admin" }, r.csrf_token);
     nav(r.mfa_required ? "/mfa" : homeFor(r.user), { replace: true });
   }); };
+  const [sp] = useSearchParams(); const urlErr = LOGIN_ERRORS[sp.get("error") ?? ""] ?? "";
+  const [g, setG] = useState(CONFIG.google); const [pw, setPw] = useState(false);
+  useEffect(() => { fetch("/api/config").then(r => r.json()).then(c => { setG(!!c.google); setPw(!c.google); }).catch(() => setPw(true)); }, []);
   return (<form className="authbox" onSubmit={submit}><h1>Sign in</h1>
-    {f.error && <Notice kind="error">{f.error}</Notice>}
-    <div className="stack">
+    {(f.error || urlErr) && <Notice kind="error">{f.error || urlErr}</Notice>}
+    {g && <div className="stack"><GoogleButton role="creator" /><p className="small mute">New here? <Link to="/signup">See what you could earn</Link></p>
+      {!pw && <button type="button" className="linkbtn small" onClick={() => setPw(true)}>Admin or password sign-in</button>}</div>}
+    {(pw || !g) && <><div className="stack">
       <Field label="Email" type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} />
       <Field label="Password" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} />
     </div>
     <button className="btn" disabled={f.busy}>{f.busy ? "Signing in…" : "Sign in"}</button>
-    <p className="small mute"><Link to="/forgot">Forgot password?</Link> · <Link to="/signup">Create an account</Link></p></form>);
+    <p className="small mute"><Link to="/forgot">Forgot password?</Link></p></>}</form>);
 }
 
 export function Signup() {
-  const f = useForm(); const [done, setDone] = useState(false);
-  const [email, setEmail] = useState(""); const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"creator" | "brand">("creator"); const [terms, setTerms] = useState(false);
-  const submit = (e: FormEvent) => { e.preventDefault(); void f.run(async () => {
-    await api("/auth/signup", { body: { email, password, role, accept_terms: terms } }); setDone(true); }); };
-  if (done) return (<div className="authbox"><h1>Check your email</h1>
-    <Notice kind="ok">If that address can be used, we have sent a confirmation link. It works for 24 hours.</Notice>
-    <Link to="/login" className="small">Back to sign in</Link></div>);
-  return (<form className="authbox" onSubmit={submit}><h1>Create account</h1>
-    {f.error && <Notice kind="error">{f.error}</Notice>}
-    <div className="stack">
-      <div className="field"><label htmlFor="role">I am a</label>
-        <select id="role" value={role} onChange={e => setRole(e.target.value as "creator" | "brand")}>
-          <option value="creator">Creator</option><option value="brand">Brand</option></select></div>
-      <Field label="Email" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} />
-      <Field label="Password" type="password" autoComplete="new-password" required minLength={10} maxLength={128}
-        hint="At least 10 characters. A few random words works well." value={password} onChange={e => setPassword(e.target.value)} />
-      <label className="small" style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
-        <input type="checkbox" required checked={terms} onChange={e => setTerms(e.target.checked)} style={{ width: 18, minHeight: 18, marginTop: 3 }} />
-        <span>I agree to the <a href="/privacy" target="_blank" rel="noreferrer">privacy policy</a> and terms.</span></label>
-    </div>
-    <button className="btn" disabled={f.busy}>{f.busy ? "Creating…" : "Create account"}</button>
-    <p className="small mute">Already registered? <Link to="/login">Sign in</Link></p></form>);
+  const [role, setRole] = useState<"creator" | "brand">("creator");
+  const [g, setG] = useState(CONFIG.google); const [ready, setReady] = useState(false);
+  useEffect(() => { fetch("/api/config").then(r => r.json()).then(c => { setG(!!c.google); setReady(true); }).catch(() => setReady(true)); }, []);
+  return (<div className="authbox"><h1>Create account</h1>
+    <div className="row" role="group" aria-label="I am a">
+      <button type="button" className={role === "creator" ? "btn" : "btn ghost"} aria-pressed={role === "creator"} onClick={() => setRole("creator")}>Creator</button>
+      <button type="button" className={role === "brand" ? "btn" : "btn ghost"} aria-pressed={role === "brand"} onClick={() => setRole("brand")}>Brand</button></div>
+    {role === "creator" && <Notice>First see what you could earn each month. It takes about a minute and needs no sign-up.<br /><a className="btn" href="/" style={{ marginTop: 10 }}>See my potential earnings</a></Notice>}
+    {ready && !g && <Notice kind="warn">Google sign-up is not switched on yet.</Notice>}
+    {g && <div className="stack"><GoogleButton role={role} label={role === "creator" ? "Skip, just sign up with Google" : "Sign up with Google"} />
+      <p className="small mute">No password and no confirmation email. By continuing you agree to the <a href="/privacy" target="_blank" rel="noreferrer">privacy policy</a> and terms.</p></div>}
+    <p className="small mute">Already registered? <Link to="/login">Sign in</Link></p></div>);
 }
 
 export function VerifyEmail() {

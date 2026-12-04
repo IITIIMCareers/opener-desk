@@ -65,3 +65,10 @@ MAIL_WEBHOOK_SECRET = os.getenv("MAIL_WEBHOOK_SECRET", "")
 # One-time web setup of the FIRST admin (/app/setup). Choose 20+ random characters. The page only works while NO admin
 # exists, so after the first admin is created this value does nothing and can be deleted.
 ADMIN_SETUP_TOKEN = os.getenv("ADMIN_SETUP_TOKEN", "")
+
+# --- Sign in with Google (creators and brands). Free: create an OAuth client in Google Cloud Console. ---
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
+GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI") or (BASE_URL + "/auth/google/callback")
+# Email + password sign-up is OFF by default (Google sign-in replaces it). Existing accounts and admins can still use passwords.
+PASSWORD_SIGNUP = _flag("PASSWORD_SIGNUP")

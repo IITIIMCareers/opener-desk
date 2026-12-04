@@ -89,6 +89,8 @@ def _public(u: dict, ctx_session: dict | None = None) -> dict:
 
 @router.post("/signup", status_code=202)
 def signup(body: SignupIn, request: Request):
+    if not settings.PASSWORD_SIGNUP:
+        raise ApiError("signup_disabled", "Please sign up with Google.", 403)
     mailer.require_available()
     ratelimit.hit(f"signup:ip:{_ip(request)}", 10, 3600)
     email = passwords.clean_email(body.email)

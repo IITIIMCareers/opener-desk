@@ -35,10 +35,14 @@ from core.errors import ApiError  # noqa: E402  (shared with the auth module)
 from auth.admin_routes import router as _admin_router  # noqa: E402
 from auth.routes import router as _auth_router  # noqa: E402
 from auth.setup import router as _setup_router  # noqa: E402
+from auth.google import router as _google_router  # noqa: E402
+from auth.card import router as _card_router  # noqa: E402
 
 app.include_router(_auth_router)
 app.include_router(_admin_router)
 app.include_router(_setup_router)
+app.include_router(_google_router)
+app.include_router(_card_router)
 
 
 @app.exception_handler(ApiError)
@@ -191,7 +195,8 @@ def config():
         "appName": settings.APP_NAME, "live": settings.LIVE, "demo": settings.DEMO_MODE,
         "preview": bool(settings.IG_DISCOVERY_USER_ID and settings.IG_DISCOVERY_TOKEN),
         "extract": bool(settings.ANTHROPIC_API_KEY),
-        "accounts": __import__("core.pg", fromlist=["pg"]).configured(),  # shows Sign in / Create account links
+        "accounts": __import__("core.pg", fromlist=["pg"]).configured(),
+        "google": __import__("core.pg", fromlist=["pg"]).configured() and bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET),  # shows Sign in / Create account links
         "categories": [{"id": k, "label": v[0]} for k, v in scoring.CATEGORIES.items()],
     }
 

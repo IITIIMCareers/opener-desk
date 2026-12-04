@@ -13,7 +13,7 @@
 </head>
 <body>
 <div class="shell">
-  <header class="bar"><a class="logo" id="logo" href="/">V Score</a></header>
+  <header class="bar"><a class="logo" id="logo" href="/">V Score</a><nav id="acct" class="small" aria-label="Account"></nav></header>
   <main id="app" aria-live="polite"><p class="mute"><span class="spin"></span></p></main>
   <footer>
     <p>Estimates are not offers. Final valuations depend on the brand, the brief, usage rights and exclusivity.
@@ -365,6 +365,13 @@ async function showDashboard(id, key) {
       <div class="stub"><span>${esc(r.tier)} creator</span><span>${Number(r.followers).toLocaleString('en-IN')} followers</span></div>
     </section>
     <p class="small mute" style="margin-top:-8px">${basis}. Your V Score (0 to 100) shows how well your content travels compared with your follower count: views, reach, engagement and consistency.</p>
+    <section class="card" id="pot" aria-labelledby="poth"><h2 id="poth">What you could earn each month</h2>
+      <p class="big" id="potv" aria-live="polite" style="margin-top:8px"></p>
+      <label for="potn" class="small" style="display:block;margin-top:14px">Brand collaborations per month: <b id="potc">2</b></label>
+      <input id="potn" type="range" min="1" max="8" step="1" value="2" style="width:100%">
+      <p class="small mute">An illustration, not a promise: your estimated value for one reel, multiplied by the number of collaborations you choose. Real earnings depend on brands who choose to work with you.</p>
+      ${CFG.google ? `<button class="btn" id="gcta" style="margin-top:12px">Continue with Google</button><p class="small mute">One tap. No password and no email to confirm. We save this estimate to your new account.</p><p class="note err" id="gerr" role="alert" hidden></p>` : ''}
+    </section>
     ${flagText.map(f => `<p class="note warn">${esc(f.text)}${f.code === 'self_reported' && d.live ? ` <a href="/join?ig=${encodeURIComponent(d.handle)}&cat=${encodeURIComponent(d.category)}">Connect Instagram</a>` : ''}</p>`).join('')}
 
     <section class="card"><h2>Valuation card</h2>
@@ -399,6 +406,16 @@ async function showDashboard(id, key) {
     </section>
   </div>`;
 
+  const potRender = () => { const n = +$('#potn').value; $('#potc').textContent = n;
+    $('#potv').innerHTML = `<span>${vp(head.low * n)}</span> <small>to</small> <span>${vp(head.high * n)}</span> <small class="unit">V Points / month</small>`; };
+  $('#potn').addEventListener('input', potRender); potRender();
+  if ($('#gcta')) $('#gcta').addEventListener('click', async () => {
+    const b = $('#gcta'); b.disabled = true; $('#gerr').hidden = true;
+    try {
+      const j = await api('/api/v1/auth/google/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role: 'creator', card_id: id, card_key: key }) });
+      location.href = j.url;
+    } catch (e) { b.disabled = false; $('#gerr').textContent = e.message || 'Could not start Google sign-in.'; $('#gerr').hidden = false; }
+  });
   if (d.ig && d.ig.connected) loadInsights(id, key, d);
 
   // The one animated moment: the valuation counts up.
@@ -426,7 +443,8 @@ async function showDashboard(id, key) {
 (async () => {
   try { CFG = await api('/api/config'); }
   catch (e) { $('#app').innerHTML = `<p class="note err">${esc(e.message)}</p>`; return; }
-  $('#logo').textContent = CFG.appName; document.title = CFG.appName + ': what your Instagram is worth to brands';
+  $('#logo').textContent = CFG.appName;
+  if (CFG.accounts) $('#acct').innerHTML = '<a href="/app/login">Sign in</a> &nbsp;·&nbsp; <a href="/app/signup">Create account</a>'; document.title = CFG.appName + ': what your Instagram is worth to brands';
   const m = location.pathname.match(/^\/c\/([\w-]+)/);
   m ? showDashboard(m[1], params.get('k')) : showJoin();
 })();

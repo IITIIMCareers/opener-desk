@@ -333,3 +333,17 @@ def ig_account_day_range(creator_id: str):
 def clear_ig_demographics(creator_id: str) -> None:
     with conn() as c:
         c.execute("DELETE FROM ig_demographics WHERE creator_id=?", (creator_id,))
+
+
+def get_creator_card(cid: str):
+    """The owner's own card WITHOUT the private key check, for a signed-in account that has claimed it.
+    Never returns the key hash."""
+    with conn() as c:
+        row = c.execute("SELECT id, handle, category, source, verified, score, followers, result_json FROM creators WHERE id=?",
+                        (cid,)).fetchone()
+    if not row:
+        return None
+    d = dict(row)
+    d["result"] = json.loads(d.pop("result_json"))
+    d["verified"] = bool(d["verified"])
+    return d
