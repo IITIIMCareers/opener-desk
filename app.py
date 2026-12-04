@@ -188,6 +188,7 @@ def config():
         "appName": settings.APP_NAME, "live": settings.LIVE, "demo": settings.DEMO_MODE,
         "preview": bool(settings.IG_DISCOVERY_USER_ID and settings.IG_DISCOVERY_TOKEN),
         "extract": bool(settings.ANTHROPIC_API_KEY),
+        "accounts": __import__("core.pg", fromlist=["pg"]).configured(),  # shows Sign in / Create account links
         "categories": [{"id": k, "label": v[0]} for k, v in scoring.CATEGORIES.items()],
     }
 
